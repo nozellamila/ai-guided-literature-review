@@ -1,0 +1,17 @@
+[project]
+name = "ai-guided-literature-review"
+version = "0.1.0"
+description = "A fixed, checkable procedure for AI-guided literature reviews"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts", "tests"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501"]

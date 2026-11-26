@@ -1,6 +1,7 @@
 # Keys never enter the repository.
 .env
 *.env
+!.env.example
 secret.env
 # Reviews run locally hold the researcher's own work, not the tool's.
 reviews/

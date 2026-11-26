@@ -1,0 +1,155 @@
+# The rules this tool follows
+
+Rules version: 1
+
+An AI can make a literature review faster. It can also make it look rigorous while quietly
+skipping the parts that make it trustworthy. These rules are what keep the second from happening.
+Each one is enforced by the tool's code, not by a promise in a chat, and each has an automatic test
+that proves it. If a rule is added here without a test, the tool's own self-check fails.
+
+Every review records the version of these rules it ran under, on its results page.
+
+### 1. The steps run in a fixed order
+
+A step cannot run before the previous step is finished: question, criteria, known papers, search,
+screening, check, results, decisions. The order exists so that what you are looking for is decided
+before you see what you found.
+
+Test: `tests/test_rules.py::test_steps_run_in_order`
+
+### 2. What was agreed cannot change silently
+
+When a step finishes, the tool stores a fingerprint (checksum) of every file it wrote. If a file is
+changed afterwards, for example criteria edited after the search, the review stops and says so.
+To change a finished step on purpose, use `amend`: it asks for a reason, writes it into the review's
+log, and moves the old files aside instead of deleting them.
+
+Test: `tests/test_rules.py::test_changed_agreed_file_stops_review`
+Test: `tests/test_rules.py::test_amend_keeps_old_files_and_reason`
+
+### 3. The question says what the review is for and what it reads
+
+The question is one sentence, with its purpose: mapping a topic, or testing a claim. The review also
+states up front that only titles and abstracts are read.
+
+Test: `tests/test_rules.py::test_question_records_purpose_and_scope`
+
+### 4. The criteria must say what would count as evidence against
+
+A review that only looks for support finds support. The criteria step does not finish until it
+says what kind of paper would count against the idea, and those papers must be included too.
+
+Test: `tests/test_rules.py::test_criteria_require_evidence_against`
+
+### 5. Known papers are registered before the search
+
+At least one paper the search must find (a must-find paper) is registered before searching, so the
+search can prove it reaches the right literature. Optionally, papers the screeners must leave out
+(must-exclude papers) test whether the screeners apply the criteria. Every DOI is checked when it
+is registered. The screeners are never told which papers these are.
+
+Test: `tests/test_rules.py::test_known_papers_required_and_checked`
+
+### 6. The search runs exactly the saved query, and every attempt is recorded
+
+The query is run in full on every source, and every version tried is recorded with its date and
+counts. A search that matches more records than the review's limit stops and says so; it is never
+cut short silently, because a cut-off list looks complete.
+
+Test: `tests/test_rules.py::test_every_query_version_recorded`
+Test: `tests/test_rules.py::test_too_many_records_stops`
+
+### 7. A missing must-find paper keeps the search open
+
+If the search did not retrieve a must-find paper, the search step does not finish. The query is
+revised and run again, and the earlier attempt stays on record.
+
+Test: `tests/test_rules.py::test_missing_must_find_keeps_search_open`
+
+### 8. Duplicates are merged on the title, never on a DOI alone, and every removal is counted
+
+The same paper found in two sources becomes one record. Titles are compared after removing markup
+and accents. A DOI shared by several different titles is not trusted as a merge key. Conference
+tables of contents indexed as papers are removed, and the number removed is shown.
+
+Test: `tests/test_rules.py::test_duplicates_merge_on_title_not_doi_alone`
+Test: `tests/test_rules.py::test_proceedings_contents_dropped_and_counted`
+
+### 9. Screening runs outside the chat, with a fixed prompt, and everything is recorded
+
+The screener is an AI model called by the tool, not the chat you are talking to. It receives a
+fixed prompt holding only the criteria and the records: nothing from the conversation, and nothing
+about the known papers. The model, its settings, the prompt's fingerprint, the tokens used and
+every raw reply are kept.
+
+Test: `tests/test_rules.py::test_screener_prompt_holds_only_criteria_and_records`
+Test: `tests/test_rules.py::test_every_call_recorded_and_raw_kept`
+
+### 10. Two independent screens, made different on purpose
+
+Two screeners, A and B, judge every record without seeing each other. B reads the records in a
+shuffled order, and each can be a different model.
+
+Test: `tests/test_rules.py::test_two_screens_read_different_orders`
+
+### 11. Every inclusion quotes the abstract, and the quote is checked
+
+A screener that includes a record must copy the words from the abstract that justify it. The tool
+checks that those words are really there, ignoring typography (markup, dashes, spacing) but never
+wording. An inclusion without a real quote fails the check.
+
+Test: `tests/test_rules.py::test_include_without_real_quote_fails_check`
+Test: `tests/test_rules.py::test_quote_check_ignores_typography_not_wording`
+
+### 12. The known papers test the screeners
+
+The check fails if both screeners excluded a must-find paper, or if a screener included a
+must-exclude paper. A failed check stops the review until it is fixed; it is never worked around.
+
+Test: `tests/test_rules.py::test_must_find_excluded_by_both_fails`
+Test: `tests/test_rules.py::test_must_exclude_included_fails`
+
+### 13. Agreement is reported, with no invented pass mark
+
+How often A and B agree is reported, both as a plain share and as kappa (agreement beyond what
+chance would give). No threshold is invented for it. Every disagreement goes to the researcher.
+
+Test: `tests/test_rules.py::test_low_agreement_is_reported_not_failed`
+
+### 14. The results page shows every record, and says what was not done
+
+Every screened record is on the page with both screeners' answers, disagreements first. The page
+lists the sources searched and the ones not searched, the caveats, and the full record of how the
+review was run. Nothing is summarised away.
+
+Test: `tests/test_rules.py::test_page_shows_every_record_and_caveats`
+Test: `tests/test_rules.py::test_left_out_source_listed_as_not_searched`
+
+### 15. Only the researcher decides, with a reason, and decisions are never erased
+
+The screeners only propose. A decision needs the researcher's reason, is recorded with its date and
+how it was entered, and cannot be made while the check has failed. A blank cell in a returned
+decision sheet never erases an earlier decision.
+
+Test: `tests/test_rules.py::test_decision_needs_reason`
+Test: `tests/test_rules.py::test_no_decision_after_failed_check`
+Test: `tests/test_rules.py::test_blank_sheet_cell_keeps_decision`
+
+### 16. An empty result is never presented as a finding
+
+The check passes only if a must-find paper reaches the researcher, so a review that passes always
+includes at least one record. An empty result therefore always arrives with a failed check that
+explains it: the search, the criteria or the screeners missed something, and the page says which.
+
+Test: `tests/test_rules.py::test_nothing_found_reported_only_when_checked`
+
+### 17. Keys never enter a review
+
+API keys are read from the environment or a private file, or added by the app on the way out. They
+are never printed, and never written into any file of a review.
+
+Test: `tests/test_rules.py::test_no_key_written_to_review`
+
+### 18. Every review records which version of the tool and of these rules it ran under
+
+Test: `tests/test_rules.py::test_review_records_versions`
