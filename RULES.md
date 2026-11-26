@@ -1,6 +1,6 @@
 # The rules this tool follows
 
-Rules version: 1
+Rules version: 2
 
 An AI can make a literature review faster. It can also make it look rigorous while quietly
 skipping the parts that make it trustworthy. These rules are what keep the second from happening.
@@ -96,17 +96,20 @@ Test: `tests/test_rules.py::test_two_screens_read_different_orders`
 
 A screener that includes a record must copy the words from the abstract that justify it. The tool
 checks that those words are really there, ignoring typography (markup, dashes, spacing) but never
-wording. An inclusion without a real quote fails the check.
+wording. An inclusion without a real quote does not count: that one answer is set aside, the record
+is flagged and shown first, and you read it and decide. The rest of the review stands, and the
+agreement between the screeners is measured only on answers that stand.
 
-Test: `tests/test_rules.py::test_include_without_real_quote_fails_check`
+Test: `tests/test_rules.py::test_misquote_sets_aside_only_that_answer`
 Test: `tests/test_rules.py::test_quote_check_ignores_typography_not_wording`
 
 ### 12. The known papers test the screeners
 
-The check fails if both screeners excluded a must-find paper, or if a screener included a
-must-exclude paper. A failed check stops the review until it is fixed; it is never worked around.
+The check fails if no screener included a must-find paper with a real quote, or if a screener
+included a must-exclude paper. A failed check stops the review until it is fixed; it is never worked around.
 
 Test: `tests/test_rules.py::test_must_find_excluded_by_both_fails`
+Test: `tests/test_rules.py::test_must_find_with_false_quote_fails`
 Test: `tests/test_rules.py::test_must_exclude_included_fails`
 
 ### 13. Agreement is reported, with no invented pass mark
@@ -151,5 +154,8 @@ are never printed, and never written into any file of a review.
 Test: `tests/test_rules.py::test_no_key_written_to_review`
 
 ### 18. Every review records which version of the tool and of these rules it ran under
+
+The versions are recorded when the review is created and again by every step when it finishes, so
+a step redone after an update shows the rules it actually ran under.
 
 Test: `tests/test_rules.py::test_review_records_versions`

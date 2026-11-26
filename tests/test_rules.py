@@ -177,14 +177,32 @@ def test_two_screens_read_different_orders(tmp_path):
 
 
 # 11
-def test_include_without_real_quote_fails_check(tmp_path):
-    def invents(rid, title, abstract, model):
-        return ("motor unit" in title.lower(), "a sentence that is not in any abstract" if "motor unit" in title.lower() else "")
+def test_misquote_sets_aside_only_that_answer(tmp_path):
+    # Screener B includes the "older adults" record with words that are not in its abstract.
+    def b_misquotes(rid, title, abstract, model):
+        include = "motor unit" in title.lower()
+        if include and "older" in title.lower() and model == "model-b":
+            return (True, "a sentence that is not in any abstract")
+        return (include, abstract.split(".")[0] if include else "")
 
-    folder = review_until(tmp_path / "r11", "check", caller=caller_from(invents))
+    folder = review_until(tmp_path / "r11", "search")
+    steps.set_screener(folder, "B", "model-b")
+    steps.run_screen(folder, caller=caller_from(b_misquotes))
+    steps.run_check(folder)
     report = json.loads((folder / "6_check.json").read_text(encoding="utf-8"))
-    assert report["result"] == "FAIL"
-    assert any("not in the abstract" in f for f in report["failures"])
+    rid = next(r["rid"] for r in steps.load_records(folder) if "older" in r["title"].lower())
+
+    assert report["result"] == "PASS"
+    assert report["flagged"] == [{"side": "B", "rid": rid, "why": "quoted words that are not in the abstract"}]
+    assert any("set aside" in c and rid in c for c in report["caveats"])
+    assert report["n_compared"] == report["n_records"] - 1
+
+    steps.present(folder)
+    page_html = (folder / "7_results.html").read_text(encoding="utf-8")
+    assert 'data-flag="1"' in page_html and "set aside" in page_html
+    sheet = xlsx.read(folder / "7_decision_sheet.xlsx")
+    first = sheet[1]
+    assert first[0] == rid and "quote not found" in first[steps.SHEET_HEADER.index("Quote check")]
 
 
 def test_quote_check_ignores_typography_not_wording():
@@ -206,6 +224,18 @@ def test_must_find_excluded_by_both_fails(tmp_path):
     folder = review_until(tmp_path / "r12", "check", caller=caller_from(misses_anchor))
     report = json.loads((folder / "6_check.json").read_text(encoding="utf-8"))
     assert report["result"] == "FAIL" and any("excluded by both" in f for f in report["failures"])
+
+
+def test_must_find_with_false_quote_fails(tmp_path):
+    def anchor_misquoted(rid, title, abstract, model):
+        include = "motor unit" in title.lower()
+        if include and "threshold" in title.lower():
+            return (True, "a sentence that is not in any abstract")
+        return (include, abstract.split(".")[0] if include else "")
+
+    folder = review_until(tmp_path / "r12c", "check", caller=caller_from(anchor_misquoted))
+    report = json.loads((folder / "6_check.json").read_text(encoding="utf-8"))
+    assert report["result"] == "FAIL" and any("never with a real quote" in f for f in report["failures"])
 
 
 def test_must_exclude_included_fails(tmp_path):
@@ -316,6 +346,8 @@ def test_review_records_versions(tmp_path):
     folder = review_until(tmp_path / "r18", "present")
     st = state.load(folder)
     assert st["tool_version"] == TOOL_VERSION and st["rules_version"] == steps.rules_version()
+    for name, step in st["steps"].items():
+        assert step["tool_version"] == TOOL_VERSION and step["rules_version"] == steps.rules_version(), name
     html = (folder / "7_results.html").read_text(encoding="utf-8")
     assert f"rules_version&quot;: &quot;{steps.rules_version()}&quot;" in html
     assert f"tool_version&quot;: &quot;{TOOL_VERSION}&quot;" in html

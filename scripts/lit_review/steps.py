@@ -32,6 +32,12 @@ class StepError(Exception):
     """A step's own input is not acceptable (empty criteria, unknown record, bad decision...)."""
 
 
+def _close(folder: Path, st: dict, step: str, files: list[str], **detail: object) -> None:
+    # Each step records the versions it ran under: a step redone after an update runs new rules,
+    # and the review must not claim the old ones.
+    state.close(folder, st, step, files, tool_version=TOOL_VERSION, rules_version=rules_version(), **detail)
+
+
 def rules_version() -> str:
     """The version line of RULES.md, which every review records."""
     m = re.search(r"Rules version:\s*(\S+)", RULES_PATH.read_text(encoding="utf-8"))
@@ -144,7 +150,7 @@ def question(folder: Path, text: str, purpose: str) -> None:
     )
     (folder / "1_question.md").write_text(body, encoding="utf-8")
     _write_json(folder / "1_question.json", {"text": text.strip(), "purpose": purpose})
-    state.close(folder, st, "question", ["1_question.md", "1_question.json"])
+    _close(folder, st, "question", ["1_question.md", "1_question.json"])
 
 
 def criteria(folder: Path, include: list[str], exclude: list[str], against: list[str]) -> None:
@@ -166,7 +172,7 @@ def criteria(folder: Path, include: list[str], exclude: list[str], against: list
     lines += ["", "Records that would count as evidence AGAINST the idea also meet the criteria and must be included:"]
     lines += [f"- {c}" for c in against]
     (folder / "2_criteria.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    state.close(folder, st, "criteria", ["2_criteria.md"])
+    _close(folder, st, "criteria", ["2_criteria.md"])
 
 
 def known_papers(folder: Path, must_find: list[str], must_exclude: list[str], lookup=search.lookup_doi) -> dict:
@@ -193,7 +199,7 @@ def known_papers(folder: Path, must_find: list[str], must_exclude: list[str], lo
     if overlap:
         raise StepError(f"A paper cannot be both must-find and must-exclude: {', '.join(sorted(overlap))}.")
     _write_json(folder / "3_known_papers.json", out)
-    state.close(folder, st, "known_papers", ["3_known_papers.json"])
+    _close(folder, st, "known_papers", ["3_known_papers.json"])
     return out
 
 
@@ -266,7 +272,7 @@ def run_search(folder: Path, query: str, searchers: dict | None = None) -> dict:
         "4_search/search_settings.json",
         "4_search/queries.jsonl",
     ]
-    state.close(folder, st, "search", files)
+    _close(folder, st, "search", files)
     return {"closed": True, "missing": [], **version}
 
 
@@ -316,7 +322,7 @@ def run_screen(folder: Path, caller=screen.call_model) -> dict:
         "5_screen/manifest.jsonl",
         *raw_files,
     ]
-    state.close(folder, st, "screen", files)
+    _close(folder, st, "screen", files)
     return done
 
 
@@ -334,7 +340,7 @@ def run_check(folder: Path) -> dict:
     chars = _read_json(folder / "5_screen" / "screen_settings.json")["screening"]["abstract_chars"]
     report = check.run_check(recs, verdicts, known, hits, chars)
     _write_json(folder / "6_check.json", report)
-    state.close(folder, st, "check", ["6_check.json"], result=report["result"])
+    _close(folder, st, "check", ["6_check.json"], result=report["result"])
     return report
 
 
@@ -353,11 +359,12 @@ SHEET_HEADER = [
     "Screener B",
     "Quote B",
     "Agreement",
+    "Quote check",
     "DECISION",
     "REASON",
     "DECIDED ON",
 ]
-SHEET_WIDTHS = [8, 50, 18, 6, 25, 22, 10, 45, 10, 45, 12, 14, 40, 20]
+SHEET_WIDTHS = [8, 50, 18, 6, 25, 22, 10, 45, 10, 45, 12, 30, 14, 40, 20]
 
 
 def _context(folder: Path) -> dict:
@@ -372,7 +379,10 @@ def _context(folder: Path) -> dict:
         "tool_version": st["tool_version"],
         "rules_version": st["rules_version"],
         "created_at": st["created_at"],
-        "steps_closed": {k: v["closed_at"] for k, v in st["steps"].items()},
+        "steps_closed": {
+            k: {"at": v["closed_at"], "tool_version": v.get("tool_version"), "rules_version": v.get("rules_version")}
+            for k, v in st["steps"].items()
+        },
         "query_versions": queries,
         "screeners": snap["screeners"],
         "screening": snap["screening"],
@@ -419,6 +429,9 @@ def _not_searched(used: list[str]) -> str:
 
 def _sheet_rows(ctx: dict) -> list[list[object]]:
     inc = {s: {r for r, v in ctx["verdicts"][s].items() if v["include"]} for s in ("A", "B")}
+    flags: dict[str, list[str]] = {}
+    for f in ctx["check"].get("flagged", []):
+        flags.setdefault(f["rid"], []).append(f"{f['side']}: quote not found, answer set aside")
     rows = []
     for r in ctx["records"]:
         rid = r["rid"]
@@ -440,12 +453,13 @@ def _sheet_rows(ctx: dict) -> list[list[object]]:
                 "include" if vb["include"] else "exclude",
                 vb["quote"],
                 "both include" if g == "both" else "DISAGREE",
+                "; ".join(flags.get(rid, [])) or "ok",
                 d.get("decision", ""),
                 d.get("reason", ""),
                 d.get("decided_at", ""),
             ]
         )
-    rows.sort(key=lambda row: (row[10] != "DISAGREE", row[0]))
+    rows.sort(key=lambda row: (row[11] == "ok", row[10] != "DISAGREE", row[0]))
     return rows
 
 
@@ -456,7 +470,7 @@ def present(folder: Path) -> dict:
     ctx = _context(folder)
     (folder / "7_results.html").write_text(page.render(ctx), encoding="utf-8")
     xlsx.write(folder / "7_decision_sheet.xlsx", SHEET_HEADER, _sheet_rows(ctx), SHEET_WIDTHS)
-    state.close(folder, st, "present", ["7_results.html", "7_decision_sheet.xlsx"])
+    _close(folder, st, "present", ["7_results.html", "7_decision_sheet.xlsx"])
     return {"candidates": len(_sheet_rows(ctx)), "records": len(ctx["records"])}
 
 

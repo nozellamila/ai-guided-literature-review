@@ -1,8 +1,13 @@
 """The check step: agreement, quotes, and the known papers. A failure stops the review.
 
+An inclusion whose quote is missing or is not in the abstract the screener was shown is set aside:
+that one answer no longer counts as an inclusion, the record is flagged, and it still goes to the
+researcher, who reads it and decides. The rest of the review stands. (A cheap screener misquotes
+now and then; failing a whole review for one bad answer would make the tool unusable, while
+letting the answer count would let an unsupported inclusion through.)
+
 What makes the check fail:
-- an included record whose quote is missing or is not in the abstract the screener was shown;
-- a must-find paper that neither screener included (it would never reach the researcher);
+- a must-find paper that no screener included with a real quote (the screeners did not find it);
 - a must-exclude paper that a screener included (the screener did not apply the criteria).
 
 What does not make it fail, and is reported instead:
@@ -27,7 +32,7 @@ def kappa(a_pos: set, b_pos: set, universe: set) -> float | None:
     n = len(universe)
     if not n:
         return None
-    both = len(a_pos & b_pos)
+    both = len(a_pos & b_pos & universe)
     neither = len(universe - a_pos - b_pos)
     po = (both + neither) / n
     pa, pb = len(a_pos & universe) / n, len(b_pos & universe) / n
@@ -40,7 +45,7 @@ def run_check(records: list[dict], verdicts: dict[str, dict[str, dict]], known: 
     universe = {r["rid"] for r in records}
     by_rid = {r["rid"]: r for r in records}
     inc = {side: {rid for rid, v in verdicts[side].items() if v["include"]} for side in ("A", "B")}
-    failures, caveats, quote_rows = [], [], []
+    failures, caveats, quote_rows, flagged = [], [], [], []
 
     for side in ("A", "B"):
         for rid in sorted(inc[side]):
@@ -49,14 +54,25 @@ def run_check(records: list[dict], verdicts: dict[str, dict[str, dict]], known: 
             quote_rows.append({"side": side, "rid": rid, "quote_ok": ok})
             if ok is not True:
                 why = "gave no quote" if ok is None else "quoted words that are not in the abstract"
-                failures.append(f"Screener {side} included {rid} but {why}.")
+                flagged.append({"side": side, "rid": rid, "why": why})
+    set_aside = {(f["side"], f["rid"]) for f in flagged}
+    # Inclusions that stand: the ones whose quote was found in the abstract.
+    valid = {side: {rid for rid in inc[side] if (side, rid) not in set_aside} for side in ("A", "B")}
+    if flagged:
+        caveats.append(
+            f"{len(flagged)} inclusion(s) set aside because the quote was not in the abstract: "
+            + "; ".join(f"screener {f['side']} on {f['rid']} {f['why']}" for f in flagged)
+            + ". These records are flagged for you to read and decide."
+        )
 
     for doi, rid in hits["must_find"].items():
         if rid is None:
             failures.append(f"Must-find paper {doi} was not retrieved by the search.")
         elif rid not in inc["A"] | inc["B"]:
             failures.append(f"Must-find paper {doi} ({rid}) was excluded by both screeners.")
-        elif rid not in inc["A"] & inc["B"]:
+        elif rid not in valid["A"] | valid["B"]:
+            failures.append(f"Must-find paper {doi} ({rid}) was included, but never with a real quote from its abstract.")
+        elif rid not in valid["A"] & valid["B"]:
             caveats.append(f"Must-find paper {doi} ({rid}) was included by only one screener.")
     for doi, rid in hits["must_exclude"].items():
         if rid is None:
@@ -64,8 +80,10 @@ def run_check(records: list[dict], verdicts: dict[str, dict[str, dict]], known: 
         elif rid in inc["A"] | inc["B"]:
             failures.append(f"Must-exclude paper {doi} ({rid}) was included by a screener.")
 
-    agree = sum(1 for rid in universe if (rid in inc["A"]) == (rid in inc["B"]))
-    k = kappa(inc["A"], inc["B"], universe)
+    # Agreement compares answers that stand, so a record with a set-aside answer is left out of it.
+    compared = universe - {rid for _, rid in set_aside}
+    agree = sum(1 for rid in compared if (rid in inc["A"]) == (rid in inc["B"]))
+    k = kappa(inc["A"], inc["B"], compared)
     if k is None:
         caveats.append("Agreement beyond chance (kappa) is undefined for these answers.")
     return {
@@ -77,8 +95,10 @@ def run_check(records: list[dict], verdicts: dict[str, dict[str, dict]], known: 
         "included_B": len(inc["B"]),
         "included_both": len(inc["A"] & inc["B"]),
         "included_either": len(inc["A"] | inc["B"]),
-        "raw_agreement": round(agree / len(universe), 4) if universe else None,
+        "n_compared": len(compared),
+        "raw_agreement": round(agree / len(compared), 4) if compared else None,
         "kappa": round(k, 4) if k is not None else None,
         "quotes": quote_rows,
+        "flagged": flagged,
         "nothing_found": not (inc["A"] | inc["B"]),
     }

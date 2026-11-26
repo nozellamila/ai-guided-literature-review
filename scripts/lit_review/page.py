@@ -47,14 +47,16 @@ LABELS = {
         "f_one": "Included by one",
         "f_none": "Excluded by both",
         "f_dec": "Decided",
+        "f_flag": "Quote not found",
+        "compared": "records compared (a record with a set-aside answer is left out)",
         "paper": "Paper",
         "quote_check": "Quote check",
         "decision": "Your decision",
         "include": "include",
         "exclude": "exclude",
         "q_ok": "in the abstract",
-        "q_bad": "NOT in the abstract",
-        "q_none": "no quote",
+        "q_bad": "NOT in the abstract, so this answer is set aside",
+        "q_none": "no quote, so this answer is set aside",
         "run": "Run record",
         "undecided": "not decided yet",
         "nothing": "No record was included by either screener. The known-paper check passed, so this is a checked result for the sources listed above, not a failure to search.",
@@ -96,14 +98,16 @@ LABELS = {
         "f_one": "Incluídos por um",
         "f_none": "Excluídos pelos dois",
         "f_dec": "Decididos",
+        "f_flag": "Citação não encontrada",
+        "compared": "registros comparados (um registro com resposta descartada fica de fora)",
         "paper": "Artigo",
         "quote_check": "Verificação da citação",
         "decision": "Sua decisão",
         "include": "incluir",
         "exclude": "excluir",
         "q_ok": "está no resumo",
-        "q_bad": "NÃO está no resumo",
-        "q_none": "sem citação",
+        "q_bad": "NÃO está no resumo, então esta resposta foi descartada",
+        "q_none": "sem citação, então esta resposta foi descartada",
         "run": "Registro da execução",
         "undecided": "ainda não decidido",
         "nothing": "Nenhum registro foi incluído por nenhum dos triadores. A verificação dos artigos conhecidos passou, então este é um resultado verificado para as fontes listadas acima, e não uma falha de busca.",
@@ -130,7 +134,7 @@ JS = """
 document.querySelectorAll('.filters button').forEach(b=>b.addEventListener('click',()=>{
  document.querySelectorAll('.filters button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
  const f=b.dataset.f;document.querySelectorAll('tbody tr').forEach(tr=>{
- tr.style.display=(f==='all'||tr.dataset.group===f||(f==='dec'&&tr.dataset.decided==='1')||(f==='dis'&&tr.dataset.dis==='1'))?'':'none';});}));
+ tr.style.display=(f==='all'||tr.dataset.group===f||(f==='dec'&&tr.dataset.decided==='1')||(f==='dis'&&tr.dataset.dis==='1')||(f==='flag'&&tr.dataset.flag==='1'))?'':'none';});}));
 """
 
 
@@ -148,6 +152,7 @@ def render(ctx: dict) -> str:
     inc = {s: {r for r, v in verdicts[s].items() if v["include"]} for s in ("A", "B")}
     quote_status = {(q["side"], q["rid"]): q["quote_ok"] for q in check["quotes"]}
     decisions = ctx["decisions"]
+    flagged = {f["rid"] for f in check.get("flagged", [])}
 
     def side_cell(side: str, rid: str) -> str:
         v = verdicts[side][rid]
@@ -162,7 +167,9 @@ def render(ctx: dict) -> str:
         )
 
     order = {"one": 0, "both": 1, "none": 2}
-    rows = sorted(ctx["records"], key=lambda r: (order[group_of(r["rid"], inc["A"], inc["B"])], r["rid"]))
+    rows = sorted(
+        ctx["records"], key=lambda r: (r["rid"] not in flagged, order[group_of(r["rid"], inc["A"], inc["B"])], r["rid"])
+    )
     body = []
     for r in rows:
         rid, g = r["rid"], group_of(r["rid"], inc["A"], inc["B"])
@@ -175,7 +182,7 @@ def render(ctx: dict) -> str:
             else f'<span class="small">{t["undecided"]}</span>'
         )
         body.append(
-            f'<tr data-group="{g}" data-dis="{int(g == "one")}" data-decided="{int(bool(d))}">'
+            f'<tr data-group="{g}" data-dis="{int(g == "one")}" data-decided="{int(bool(d))}" data-flag="{int(rid in flagged)}">'
             f'<td>{rid}</td><td>{link}<div class="small">{meta}<br>{e(", ".join(r.get("sources", [])))}</div></td>'
             f"<td>{side_cell('A', rid)}</td><td>{side_cell('B', rid)}</td><td>{dec}</td></tr>"
         )
@@ -198,7 +205,15 @@ def render(ctx: dict) -> str:
     purpose = t["purpose_" + ctx["question"]["purpose"]]
     filters = "".join(
         f'<button data-f="{f}"{" class=on" if f == "all" else ""}>{t["f_" + k]}</button>'
-        for f, k in (("all", "all"), ("dis", "dis"), ("both", "both"), ("one", "one"), ("none", "none"), ("dec", "dec"))
+        for f, k in (
+            ("all", "all"),
+            ("dis", "dis"),
+            ("flag", "flag"),
+            ("both", "both"),
+            ("one", "one"),
+            ("none", "none"),
+            ("dec", "dec"),
+        )
     )
     return f"""<!doctype html><html lang="{ctx["language"]}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{t["title"]}: {e(ctx["review_id"])}</title>
@@ -218,6 +233,7 @@ def render(ctx: dict) -> str:
 <li>{c["dropped_toc"]} {t["dropped"]}</li><li>{c["retracted"]} {t["retracted"]}</li></ul>
 <h3>{t["screeners"]}</h3><ul>{screeners}</ul>
 <h3>{t["agreement"]}</h3><ul><li>{t["raw"]}: {e(check["raw_agreement"])}</li><li>{t["kappa"]}: {e(check["kappa"])}</li>
+<li>{e(check.get("n_compared", check["n_records"]))} {t["compared"]}</li>
 <li>A: {check["included_A"]} · B: {check["included_B"]} · {t["f_both"]}: {check["included_both"]}</li></ul>
 <h2>{t["records"]} ({len(rows)})</h2><div class="filters">{filters}</div>
 <table><thead><tr><th>ID</th><th>{t["paper"]}</th><th>A</th><th>B</th><th>{t["decision"]}</th></tr></thead>

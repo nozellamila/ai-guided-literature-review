@@ -5,4 +5,4 @@ tool, and everything runs on the Python standard library, so it works in a fresh
 nothing installed.
 """
 
-TOOL_VERSION = "0.1.0"
+TOOL_VERSION = "0.2.0"
