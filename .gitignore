@@ -1,0 +1,11 @@
+# Keys never enter the repository.
+.env
+*.env
+secret.env
+# Reviews run locally hold the researcher's own work, not the tool's.
+reviews/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+dist/
