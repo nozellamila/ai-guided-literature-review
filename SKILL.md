@@ -37,7 +37,7 @@ All commands run from this skill's folder: `python scripts/review.py <command> .
 ## The steps
 
 **0. Start.** Agree a short review id with the researcher (lowercase, hyphens, e.g.
-`emg-firing-rate`), and the language of the results page:
+`sleep-and-memory`), and the language of the results page:
 `python scripts/review.py new <id> --language pt` (or `en`).
 Tell them: one review lives in one chat. To continue another day, they reopen this same chat.
 
