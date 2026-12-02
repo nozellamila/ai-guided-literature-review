@@ -340,6 +340,29 @@ def _screening_with_defaults(cfg: dict) -> tuple[dict, dict]:
     return screening, chosen_by
 
 
+def _screeners_with_defaults(cfg: dict, chosen_by: dict) -> dict:
+    """The review's screeners, with a former tool default moved to the current one.
+
+    A review stores the default screener of the version that created it. When that default is a model
+    no longer offered, and the researcher did not choose it, the screener follows the tool's current
+    default and is recorded as the tool's default. A researcher's choice, and anything else in the
+    settings, is left for the usual checks.
+    """
+    screeners = {side: dict(s) for side, s in cfg["screeners"].items()}
+    for side, s in screeners.items():
+        former_default = (
+            s.get("model") in screen.FORMER_DEFAULT_MODELS
+            and {**s, "model": screen.DEFAULT_SCREENER["model"]} == screen.DEFAULT_SCREENER
+        )
+        if chosen_by.get(f"screeners.{side}") == "researcher" or not former_default:
+            continue
+        screeners[side] = dict(screen.DEFAULT_SCREENER)
+        chosen_by[f"screeners.{side}"] = (
+            f"tool default of tool {TOOL_VERSION}, in place of {s.get('model')}, the default when the review was created"
+        )
+    return screeners
+
+
 def _missing_from_snapshot(snap: dict) -> list[str]:
     """Settings a screen needs that its recorded settings lack."""
     needed = [*DEFAULT_SETTINGS["screening"], "language", "seed"]
@@ -371,12 +394,13 @@ def run_screen(folder: Path, caller=screen.call_model) -> dict:
             )
     else:
         cfg = settings(folder)
-        for s in cfg["screeners"].values():
-            screen.require_structured_host(s["base_url"])
         screening, chosen_by = _screening_with_defaults(cfg)
+        screeners = _screeners_with_defaults(cfg, chosen_by)
+        for s in screeners.values():
+            screen.require_structured_host(s["base_url"])
         snap = {
             "procedure": screening_procedure(),
-            "screeners": cfg["screeners"],
+            "screeners": screeners,
             "screening": {
                 **screening,
                 "language": cfg["language"],

@@ -1,6 +1,6 @@
 # The rules this tool follows
 
-Rules version: 5
+Rules version: 6
 
 An AI can make a literature review faster. It can also make it look rigorous while quietly
 skipping the parts that make it trustworthy. These rules are what keep the second from happening.
@@ -129,10 +129,15 @@ recorded as the tool's default, never as the researcher's choice, and the review
 file is left as it was. A screen whose recorded settings lack something it needs is refused before
 any request is sent, and is started over with `restart-screen`.
 
+A screener the researcher never chose, still set to a former default model that is no longer
+offered, follows the tool's current default when a screen starts. It is recorded as the tool's
+default, naming the model it replaced. A screener the researcher chose is never changed.
+
 Test: `tests/test_rules.py::test_screen_does_not_resume_under_another_procedure`
 Test: `tests/test_rules.py::test_restart_screen_keeps_old_answers_and_reason`
 Test: `tests/test_rules.py::test_settings_an_older_review_lacks_are_filled_as_tool_defaults`
 Test: `tests/test_rules.py::test_screen_with_incomplete_recorded_settings_is_refused`
+Test: `tests/test_rules.py::test_unchosen_screener_follows_current_default`
 
 ### 12. Every inclusion quotes the abstract, and the quote is checked
 

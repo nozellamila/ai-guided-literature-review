@@ -105,7 +105,9 @@ def scripted_caller(replies: list[str], calls: list | None = None):
 
     def call(screener: dict, prompt: str, reply_format: dict, max_reply_tokens: int) -> tuple[str, dict]:
         if calls is not None:
-            calls.append({"prompt": prompt, "reply_format": reply_format, "max_reply_tokens": max_reply_tokens})
+            calls.append(
+                {"model": screener["model"], "prompt": prompt, "reply_format": reply_format, "max_reply_tokens": max_reply_tokens}
+            )
         if queue:
             return queue.pop(0), {"finish_reason": "stop", "usage": {"prompt_tokens": 5, "completion_tokens": 5}}
         return honest(screener, prompt, reply_format, max_reply_tokens)

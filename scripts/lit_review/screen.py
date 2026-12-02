@@ -36,9 +36,13 @@ the prompt asks for something else."""
 
 LANGUAGE_NAMES = {"en": "English", "pt": "Portuguese"}
 
+FORMER_DEFAULT_MODELS = ("gemini-2.5-flash",)
+"""Models that were the tool's default and are no longer offered (gemini-2.5-flash is closed to new
+Google accounts). A review that stored one, untouched, is moved to the current default."""
+
 DEFAULT_SCREENER = {
     "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
-    "model": "gemini-2.5-flash",
+    "model": "gemini-3.8-flash",
     "key_name": "GEMINI_API_KEY",
     "extra": {"reasoning_effort": "none"},
 }

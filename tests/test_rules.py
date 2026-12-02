@@ -402,6 +402,28 @@ def test_settings_an_older_review_lacks_are_filled_as_tool_defaults(tmp_path):
     assert "screening.max_reply_tokens" in (folder / "7_results.html").read_text(encoding="utf-8")
 
 
+def test_unchosen_screener_follows_current_default(tmp_path):
+    # A review created when the default model was gemini-2.5-flash, no longer offered.
+    folder = review_until(tmp_path / "r11e", "search")
+    cfg_path = folder / "settings.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    for side in ("A", "B"):
+        cfg["screeners"][side]["model"] = "gemini-2.5-flash"
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+    steps.set_screener(folder, "B", "chosen-model")
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+
+    calls: list[dict] = []
+    steps.run_screen(folder, caller=scripted_caller([], calls))
+
+    snap = json.loads((folder / "5_screen" / "screen_settings.json").read_text(encoding="utf-8"))
+    assert snap["screeners"]["A"] == sc.DEFAULT_SCREENER
+    assert snap["chosen_by"]["screeners.A"].startswith("tool default") and "gemini-2.5-flash" in snap["chosen_by"]["screeners.A"]
+    assert snap["screeners"]["B"]["model"] == "chosen-model" and snap["chosen_by"]["screeners.B"] == "researcher"
+    assert {c["model"] for c in calls} == {sc.DEFAULT_SCREENER["model"], "chosen-model"}
+    assert json.loads(cfg_path.read_text(encoding="utf-8")) == cfg  # the review's own settings untouched
+
+
 def test_screen_with_incomplete_recorded_settings_is_refused(tmp_path):
     # A screen whose recorded settings lack something it needs does not run with a guess.
     folder = review_until(tmp_path / "r11d", "search")
