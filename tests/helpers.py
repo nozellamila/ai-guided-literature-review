@@ -93,19 +93,39 @@ def lookup(doi: str) -> dict | None:
 RECORD_RE = re.compile(r"### (R\d{4}) \(.*?\)\nTitle: (.*?)\nAbstract: (.*?)(?=\n\n### |\Z)", re.S)
 
 
+def reply(verdicts: list[dict]) -> str:
+    """A reply in the structured format the screening request asks for."""
+    return json.dumps({"verdicts": verdicts}, ensure_ascii=False)
+
+
+def scripted_caller(replies: list[str], calls: list | None = None):
+    """A screener that returns the given raw replies in turn, then honest ones. Records each call."""
+    honest = honest_caller()
+    queue = list(replies)
+
+    def call(screener: dict, prompt: str, reply_format: dict, max_reply_tokens: int) -> tuple[str, dict]:
+        if calls is not None:
+            calls.append({"prompt": prompt, "reply_format": reply_format, "max_reply_tokens": max_reply_tokens})
+        if queue:
+            return queue.pop(0), {"finish_reason": "stop", "usage": {"prompt_tokens": 5, "completion_tokens": 5}}
+        return honest(screener, prompt, reply_format, max_reply_tokens)
+
+    return call
+
+
 def honest_caller(prompts: list[str] | None = None):
     """A screener that includes motor-unit records and quotes the sentence that shows it."""
 
-    def call(screener: dict, prompt: str) -> tuple[str, dict]:
+    def call(screener: dict, prompt: str, reply_format: dict, max_reply_tokens: int) -> tuple[str, dict]:
         if prompts is not None:
             prompts.append(prompt)
         records_part = prompt.split("## RECORDS", 1)[1]
-        lines = []
+        verdicts = []
         for rid, title, abstract in RECORD_RE.findall(records_part):
             sentence = next((s.strip() for s in re.split(r"(?<=\.)\s+", abstract) if "recruitment threshold" in s), "")
             include = "motor unit" in title.lower() and bool(sentence)
-            lines.append(json.dumps({"rid": rid, "include": include, "quote": sentence if include else "", "reason": "test"}))
-        return "\n".join(lines), {"prompt_tokens": 100, "completion_tokens": 20}
+            verdicts.append({"rid": rid, "include": include, "quote": sentence if include else "", "reason": "test"})
+        return reply(verdicts), {"finish_reason": "stop", "usage": {"prompt_tokens": 100, "completion_tokens": 20}}
 
     return call
 
@@ -113,12 +133,12 @@ def honest_caller(prompts: list[str] | None = None):
 def caller_from(rule):
     """A screener whose answer per record is `rule(rid, title, abstract, side_model) -> (include, quote)`."""
 
-    def call(screener: dict, prompt: str) -> tuple[str, dict]:
-        lines = []
+    def call(screener: dict, prompt: str, reply_format: dict, max_reply_tokens: int) -> tuple[str, dict]:
+        verdicts = []
         for rid, title, abstract in RECORD_RE.findall(prompt.split("## RECORDS", 1)[1]):
             include, quote = rule(rid, title, abstract, screener["model"])
-            lines.append(json.dumps({"rid": rid, "include": include, "quote": quote, "reason": "test"}))
-        return "\n".join(lines), {"prompt_tokens": 1, "completion_tokens": 1}
+            verdicts.append({"rid": rid, "include": include, "quote": quote, "reason": "test"})
+        return reply(verdicts), {"finish_reason": "stop", "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
 
     return call
 

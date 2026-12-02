@@ -7,6 +7,7 @@
     python scripts/review.py known <review-id> --must-find DOI [--must-find DOI] [--must-exclude DOI]
     python scripts/review.py search <review-id> --query "..."
     python scripts/review.py screen <review-id>
+    python scripts/review.py restart-screen <review-id> --reason "..."
     python scripts/review.py check <review-id>
     python scripts/review.py present <review-id>
     python scripts/review.py decide <review-id> <record-id> adopt|discard|read-full-text|undecided --reason "..."
@@ -100,6 +101,11 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("screen", help="step 5")
     s.add_argument("review_id")
     s.set_defaults(fn=lambda a: _print({"step 5 finished, records screened now": steps.run_screen(_folder(a.review_id))}))
+
+    s = sub.add_parser("restart-screen", help="start an unfinished screen over, both sides (recorded, with a reason)")
+    s.add_argument("review_id")
+    s.add_argument("--reason", required=True)
+    s.set_defaults(fn=lambda a: _print({"screen restarted": steps.restart_screen(_folder(a.review_id), a.reason)}))
 
     s = sub.add_parser("check", help="step 6")
     s.add_argument("review_id")

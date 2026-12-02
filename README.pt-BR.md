@@ -104,3 +104,9 @@ revisão.**
 - Duas fontes abertas são pesquisadas (OpenAlex e Europe PMC); bases por assinatura, como Scopus
   ou Web of Science, não, e a página diz isso.
 - Planos gratuitos têm limites diários; uma triagem interrompida continua de onde parou.
+- O modelo de triagem precisa ser de um serviço que comprovadamente impõe o formato da resposta.
+  Hoje, é o Google Gemini; a ferramenta recusa outros serviços.
+- Se uma triagem não consegue terminar (um lote recusado todas as vezes), ela recomeça, com os dois
+  triadores, e com um motivo registrado (`restart-screen`). A triagem inacabada é guardada, não
+  apagada. Uma triagem iniciada por uma versão anterior da ferramenta também recomeça, para que as
+  duas metades sigam o mesmo procedimento.

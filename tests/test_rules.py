@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from pathlib import Path
 
 import pytest
-from helpers import ANCHOR, NEGATIVE, caller_from, honest_caller, lookup, review_until, searchers
+from helpers import ANCHOR, NEGATIVE, caller_from, honest_caller, lookup, reply, review_until, scripted_caller, searchers
 from lit_review import TOOL_VERSION, records, search, state, steps, xlsx
 from lit_review import screen as sc
 
@@ -152,13 +153,156 @@ def test_screener_prompt_holds_only_criteria_and_records(tmp_path):
         assert question not in p
         assert "must-find" not in p.lower() and "known paper" not in p.lower()
         assert "AGAINST" in p  # the criteria do
+        assert "Write every `reason` in English" in p  # the review's language, nothing else from it
 
 
 def test_every_call_recorded_and_raw_kept(tmp_path):
     folder = review_until(tmp_path / "r9b", "screen")
     manifest = [json.loads(x) for x in (folder / "5_screen" / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
-    assert manifest and all({"model", "prompt_sha256", "tokens_in", "at", "rids"} <= set(m) for m in manifest)
+    fields = {"model", "prompt_sha256", "tokens_in", "at", "rids", "batch_index", "try", "finish_reason", "usage", "reply_file"}
+    assert manifest and all(fields <= set(m) for m in manifest)
     assert len(list((folder / "5_screen" / "raw").glob("*.txt"))) == len(manifest)
+    for m in manifest:
+        assert (folder / "5_screen" / m["reply_file"]).is_file()
+        assert m["reply_file"] == f"raw/{m['side']}_b{m['batch_index']:04d}_try{m['try']}.txt"
+    snap = json.loads((folder / "5_screen" / "screen_settings.json").read_text(encoding="utf-8"))
+    assert snap["procedure"] == steps.screening_procedure()
+    # The prompt's checksum does not depend on how a computer stores line endings.
+    unified = sc.PROMPT_PATH.read_bytes().replace(b"\r\n", b"\n")
+    assert snap["procedure"]["prompt_template_sha256"] == hashlib.sha256(unified).hexdigest()
+
+
+def test_records_shown_with_plain_spacing():
+    from lit_review.quotes import quote_ok
+
+    abstract = (
+        "Soleus thresholds were lower (p < 0.0001). Firing rates rose​ with force "
+        "(14.0 ± 0.25 pulses/s; P ≤ 0.029; Δ = 3 μV at 37 °C).\n\tContração voluntária."
+    )
+    shown = sc.shown_text({"title": "Motor units", "abstract": abstract}, 3000)
+    assert shown == (
+        "Title: Motor units\nAbstract: Soleus thresholds were lower (p < 0.0001). Firing rates rose with force "
+        "(14.0 +/- 0.25 pulses/s; P <= 0.029; Delta = 3 muV at 37 degC). Contração voluntária."
+    )
+    assert shown.isascii() is False  # accented letters stay; only spacing and symbols change
+    assert all(ch.isascii() or ch.isalpha() for ch in shown)
+    # A quote copied from what was shown passes; one that changes a word does not.
+    assert quote_ok("discharge was faster", shown) is False
+    assert quote_ok("thresholds were lower (p < 0.0001)", shown) is True
+    assert quote_ok("(14.0 +/- 0.25 pulses/s; P <= 0.029", shown) is True
+    assert quote_ok("thresholds were higher (p < 0.0001)", shown) is False
+
+
+def test_compatibility_forms_shown_as_ordinary_characters():
+    import unicodedata
+
+    from lit_review.quotes import quote_ok
+
+    # Subscript letters are letters, so they once slipped past the plain-character rule; a screener
+    # then looped copying "MUAPₐₘₚ" until its reply was cut off, on every try.
+    for ch, plain in zip("ₐₘₚᵣₛᵃⁿº²ﬁＡ", ["a", "m", "p", "r", "s", "a", "n", "o", "2", "fi", "A"], strict=True):
+        assert sc.plain_text(ch) == plain
+    for ch in "éçãñüÉ":
+        assert sc.plain_text(ch) == ch  # accented letters are kept
+    assert sc.plain_text("é") == "é"  # in their composed form
+
+    abstract = "EMG was decomposed to extract MU recruitment thresholds (RT), action potential amplitudes (MUAPₐₘₚ), and mean firing rates (MFR)."
+    shown = sc.shown_text({"title": "Effects of the metaboreflex on motor unit behavior profiles", "abstract": abstract}, 3000)
+    assert "amplitudes (MUAPamp), and" in shown
+    assert quote_ok("action potential amplitudes (MUAPamp), and mean firing rates (MFR)", shown) is True
+    assert quote_ok("action potential amplitudes (MUAP), and mean firing rates (MFR)", shown) is False
+    assert quote_ok("action potential sizes (MUAPamp), and mean firing rates (MFR)", shown) is False
+
+    # Over every character there is: what the screener is shown is plain ASCII, or a letter or
+    # accent that has no plainer form.
+    for cp in range(0x110000):
+        if 0xD800 <= cp <= 0xDFFF:
+            continue
+        for c in sc.plain_text(chr(cp)):
+            assert c.isascii() or (unicodedata.category(c)[0] in "LM" and unicodedata.normalize("NFKC", c) == c), hex(cp)
+
+
+def _stuck_batch_rids() -> list[str]:
+    return (
+        "R0390 R0015 R0209 R0208 R0930 R0863 R0462 R0693 R0778 R0077 R0389 R0526 R0855 R0365 R0521 R0571 R0830 R0058 R0850 R0103"
+    ).split()
+
+
+def test_reply_format_requested_and_checked(tmp_path):
+    rids = _stuck_batch_rids()
+
+    def verdict(rid):
+        return {"rid": rid, "include": False, "quote": "", "reason": "Estudo sem participantes humanos."}
+
+    # The reply shape that stopped a real review: one object per line, one of them broken across two
+    # lines. It is refused, never stitched back together.
+    lines = [json.dumps(verdict(r), ensure_ascii=False) for r in rids]
+    lines[6] = lines[6][:-1] + "\n}"
+    with pytest.raises(sc.ScreenError, match="not valid JSON"):
+        sc.parse_reply("\n".join(lines), rids)
+    # The other shape from that review: a well-formed reply that stops two records early.
+    with pytest.raises(sc.ScreenError, match="left out 2 record"):
+        sc.parse_reply(reply([verdict(r) for r in rids[:18]]), rids)
+    # A complete structured reply is accepted, every record once.
+    assert set(sc.parse_reply(reply([verdict(r) for r in rids]), rids)) == set(rids)
+    # Repeated, strange, or wrongly typed answers are refused, as are wrappers and extra fields.
+    bad_replies = {
+        "twice": reply([verdict(r) for r in rids[:19]] + [verdict(rids[0])]),
+        "not in the batch": reply([verdict(r) for r in rids[:19]] + [verdict("R9999")]),
+        "true or false": reply([verdict(r) for r in rids[:19]] + [{**verdict(rids[19]), "include": "yes"}]),
+        "only a 'verdicts' list": json.dumps({"verdicts": [verdict(r) for r in rids], "note": "x"}),
+        "exactly rid, include": reply([verdict(r) for r in rids[:19]] + [{**verdict(rids[19]), "score": 1}]),
+        "must be text": reply([verdict(r) for r in rids[:19]] + [{**verdict(rids[19]), "reason": None}]),
+        "not valid JSON": "```json\n" + reply([verdict(r) for r in rids]) + "\n```",
+    }
+    for message, text in bad_replies.items():
+        with pytest.raises(sc.ScreenError, match=re.escape(message)):
+            sc.parse_reply(text, rids)
+
+    # Every request asks the service for exactly this batch's records, no more and no fewer.
+    calls: list[dict] = []
+    folder = review_until(tmp_path / "r9c", "search")
+    steps.run_screen(folder, caller=scripted_caller([], calls))
+    for call in calls:
+        batch = re.findall(r"^### (R\d{4}) ", call["prompt"], re.M)
+        schema = call["reply_format"]["json_schema"]
+        verdicts = schema["schema"]["properties"]["verdicts"]
+        assert call["reply_format"]["type"] == "json_schema" and schema["strict"] is True
+        assert verdicts["items"]["properties"]["rid"]["enum"] == batch
+        assert verdicts["minItems"] == verdicts["maxItems"] == len(batch)
+
+    # The request that goes out always carries the schema, and settings cannot override it.
+    screener = {**sc.DEFAULT_SCREENER, "extra": {"reasoning_effort": "none", "response_format": None, "temperature": 1}}
+    body = sc.request_body(screener, "prompt", sc.reply_schema(rids), 16384)
+    assert body["response_format"] == sc.reply_schema(rids) and body["temperature"] == 0
+    assert body["reasoning_effort"] == "none" and body["max_tokens"] == 16384
+
+    # A batch refused twice stops the screen, keeps both raw replies, and records nothing for it.
+    folder = review_until(tmp_path / "r9d", "search")
+    with pytest.raises(sc.ScreenError, match="restart-screen"):
+        steps.run_screen(folder, caller=scripted_caller(["not json", "still not json"]))
+    raw = sorted(p.name for p in (folder / "5_screen" / "raw").glob("*.txt"))
+    assert raw == ["A_b0001_try1.txt", "A_b0001_try2.txt"]
+    assert not (folder / "5_screen" / "screen_A.jsonl").exists()
+    # Running again tries the same batch a third time, filed as such.
+    steps.run_screen(folder, caller=scripted_caller([]))
+    assert (folder / "5_screen" / "raw" / "A_b0001_try3.txt").is_file()
+
+
+def test_untested_screening_service_refused(tmp_path):
+    folder = review_until(tmp_path / "r9e", "search")
+    with pytest.raises(sc.ScreenError, match="has not been tested for enforcing the reply format"):
+        steps.set_screener(folder, "B", "some-model", base_url="https://example.org/v1")
+    with pytest.raises(sc.ScreenError, match="example.org"):
+        sc.request_body({**sc.DEFAULT_SCREENER, "base_url": "https://example.org/v1"}, "p", sc.reply_schema(["R0001"]), 100)
+    # A settings file edited by hand does not get past the screen either, and no request is sent.
+    cfg = json.loads((folder / "settings.json").read_text(encoding="utf-8"))
+    cfg["screeners"]["B"]["base_url"] = "https://example.org/v1"
+    (folder / "settings.json").write_text(json.dumps(cfg), encoding="utf-8")
+    calls: list[dict] = []
+    with pytest.raises(sc.ScreenError, match="example.org"):
+        steps.run_screen(folder, caller=scripted_caller([], calls))
+    assert calls == []
 
 
 # 10
@@ -169,7 +313,7 @@ def test_two_screens_read_different_orders(tmp_path):
     a = [r["rid"] for r in sc.order_for(recs, "A", 7)]
     b = [r["rid"] for r in sc.order_for(recs, "B", 7)]
     assert a != b and sorted(a) == sorted(b)
-    steps.set_screener(folder, "B", "another-model", base_url="https://example.org/v1", key_name="OTHER_KEY")
+    steps.set_screener(folder, "B", "another-model", key_name="OTHER_KEY")
     steps.run_screen(folder, caller=honest_caller(prompts))
     snap = json.loads((folder / "5_screen" / "screen_settings.json").read_text(encoding="utf-8"))
     assert snap["screeners"]["B"]["model"] == "another-model" and snap["chosen_by"]["screeners.B"] == "researcher"
@@ -177,6 +321,108 @@ def test_two_screens_read_different_orders(tmp_path):
 
 
 # 11
+def test_screen_does_not_resume_under_another_procedure(tmp_path):
+    folder = review_until(tmp_path / "r11a", "search")
+    with pytest.raises(sc.ScreenError):
+        steps.run_screen(folder, caller=scripted_caller(["bad", "bad"]))
+    # A screen started by an earlier version recorded no procedure, or a different one.
+    snap_path = folder / "5_screen" / "screen_settings.json"
+    for older in (None, {**steps.screening_procedure(), "prompt_template_sha256": "0" * 64}):
+        snap = json.loads(snap_path.read_text(encoding="utf-8"))
+        snap.pop("procedure", None)
+        if older:
+            snap["procedure"] = older
+        snap_path.write_text(json.dumps(snap), encoding="utf-8")
+        calls: list[dict] = []
+        with pytest.raises(state.GateError, match="mix two procedures.*restart-screen"):
+            steps.run_screen(folder, caller=scripted_caller([], calls))
+        assert calls == []
+
+
+def test_restart_screen_keeps_old_answers_and_reason(tmp_path):
+    def b_always_unusable(screener, prompt, reply_format, max_reply_tokens):
+        if screener["model"] == "model-b":
+            return '{"rid": "R0001",\n "include": false}', {"finish_reason": "stop", "usage": {}}
+        return honest_caller()(screener, prompt, reply_format, max_reply_tokens)
+
+    folder = review_until(tmp_path / "r11b", "search")
+    steps.set_screener(folder, "B", "model-b")
+    with pytest.raises(sc.ScreenError, match="Screener B"):
+        steps.run_screen(folder, caller=b_always_unusable)
+    with pytest.raises(state.GateError, match="restart-screen"):
+        steps.set_screener(folder, "B", "model-c")
+    with pytest.raises(ValueError, match="needs a reason"):
+        steps.restart_screen(folder, " ")
+
+    out = steps.restart_screen(folder, "Screener B's replies were refused every time for one batch")
+
+    assert out["verdicts_set_aside"] == {"A": 3, "B": 0}
+    assert not (folder / "5_screen").exists()
+    kept = folder / out["moved_to"]
+    assert (kept / "screen_A.jsonl").is_file() and len(list((kept / "raw").glob("B_b0001_try*.txt"))) == 2
+    event = state.load(folder)["log"][-1]
+    assert event["event"] == "screen_restarted" and event["reason"].startswith("Screener B's replies")
+
+    # The screeners may change now, and both sides start again from the first record.
+    steps.set_screener(folder, "B", "model-c")
+    calls: list[dict] = []
+    steps.run_screen(folder, caller=scripted_caller([], calls))
+    sides = [json.loads(x)["side"] for x in (folder / "5_screen" / "manifest.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert sides == ["A", "B"] and len(calls) == 2
+    steps.run_check(folder)
+    steps.present(folder)
+    assert "Screener B&#x27;s replies were refused" in (folder / "7_results.html").read_text(encoding="utf-8")
+
+    # A finished screen is not restarted; it is amended, after which the screeners may change again.
+    with pytest.raises(state.GateError, match="already finished"):
+        steps.restart_screen(folder, "again")
+    state.amend(folder, state.load(folder), "screen", "Try a different model for B")
+    steps.set_screener(folder, "B", "model-d")
+
+
+def test_settings_an_older_review_lacks_are_filled_as_tool_defaults(tmp_path):
+    # A review created by an earlier version has no setting added since, such as the reply cap.
+    folder = review_until(tmp_path / "r11c", "search")
+    cfg_path = folder / "settings.json"
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    del cfg["screening"]["max_reply_tokens"]
+    cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+
+    calls: list[dict] = []
+    steps.run_screen(folder, caller=scripted_caller([], calls))
+
+    assert calls and all(c["max_reply_tokens"] == steps.DEFAULT_SETTINGS["screening"]["max_reply_tokens"] for c in calls)
+    snap = json.loads((folder / "5_screen" / "screen_settings.json").read_text(encoding="utf-8"))
+    assert snap["screening"]["max_reply_tokens"] == 16384
+    assert snap["chosen_by"]["screening.max_reply_tokens"].startswith("tool default")
+    assert "screening.batch_size" not in snap["chosen_by"]  # only what was filled in is marked
+    assert json.loads(cfg_path.read_text(encoding="utf-8")) == cfg  # the review's own settings untouched
+    steps.run_check(folder)
+    steps.present(folder)
+    assert "screening.max_reply_tokens" in (folder / "7_results.html").read_text(encoding="utf-8")
+
+
+def test_screen_with_incomplete_recorded_settings_is_refused(tmp_path):
+    # A screen whose recorded settings lack something it needs does not run with a guess.
+    folder = review_until(tmp_path / "r11d", "search")
+    with pytest.raises(sc.ScreenError):
+        steps.run_screen(folder, caller=scripted_caller(["bad", "bad"]))
+    snap_path = folder / "5_screen" / "screen_settings.json"
+    snap = json.loads(snap_path.read_text(encoding="utf-8"))
+    del snap["screening"]["max_reply_tokens"]
+    snap_path.write_text(json.dumps(snap), encoding="utf-8")
+
+    calls: list[dict] = []
+    with pytest.raises(state.GateError, match=r"lack screening\.max_reply_tokens.*restart-screen"):
+        steps.run_screen(folder, caller=scripted_caller([], calls))
+    assert calls == []
+
+    steps.restart_screen(folder, "The recorded screen settings were incomplete")
+    steps.run_screen(folder, caller=scripted_caller([], calls))
+    assert state.is_closed(state.load(folder), "screen")
+
+
+# 12
 def test_misquote_sets_aside_only_that_answer(tmp_path):
     # Screener B includes the "older adults" record with words that are not in its abstract.
     def b_misquotes(rid, title, abstract, model):
@@ -216,7 +462,7 @@ def test_quote_check_ignores_typography_not_wording():
     assert quote_ok("", abstract) is None
 
 
-# 12
+# 13
 def test_must_find_excluded_by_both_fails(tmp_path):
     def misses_anchor(rid, title, abstract, model):
         return (False, "")
@@ -247,7 +493,7 @@ def test_must_exclude_included_fails(tmp_path):
     assert report["result"] == "FAIL" and any("Must-exclude" in f for f in report["failures"])
 
 
-# 13
+# 14
 def test_low_agreement_is_reported_not_failed(tmp_path):
     def b_includes_older_too(rid, title, abstract, model):
         sentence = next((s.strip() for s in re.split(r"(?<=\.)\s+", abstract) if "recruitment threshold" in s), "")
@@ -262,7 +508,7 @@ def test_low_agreement_is_reported_not_failed(tmp_path):
     assert report["raw_agreement"] < 1 and report["result"] == "PASS"
 
 
-# 14
+# 15
 def test_page_shows_every_record_and_caveats(tmp_path):
     folder = review_until(tmp_path / "r14", "present")
     html = (folder / "7_results.html").read_text(encoding="utf-8")
@@ -282,7 +528,7 @@ def test_left_out_source_listed_as_not_searched(tmp_path):
     assert "Europe PMC (left out by the researcher)" in html
 
 
-# 15
+# 16
 def test_decision_needs_reason(tmp_path):
     folder = review_until(tmp_path / "r15", "present")
     with pytest.raises(steps.StepError, match="needs a reason"):
@@ -319,7 +565,7 @@ def test_blank_sheet_cell_keeps_decision(tmp_path):
     assert steps.current_decisions(folder)[first]["decision"] == "adopt"
 
 
-# 16
+# 17
 def test_nothing_found_reported_only_when_checked(tmp_path):
     def none(rid, title, abstract, model):
         return (False, "")
@@ -331,7 +577,7 @@ def test_nothing_found_reported_only_when_checked(tmp_path):
     assert "checked result for the sources" not in html  # an unchecked empty result is not presented as one
 
 
-# 17
+# 18
 def test_no_key_written_to_review(tmp_path, monkeypatch):
     secret = "sk-test-0123456789-secret-value"
     monkeypatch.setenv("GEMINI_API_KEY", secret)
@@ -341,7 +587,7 @@ def test_no_key_written_to_review(tmp_path, monkeypatch):
             assert secret.encode() not in path.read_bytes(), f"key found in {path.name}"
 
 
-# 18
+# 19
 def test_review_records_versions(tmp_path):
     folder = review_until(tmp_path / "r18", "present")
     st = state.load(folder)

@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import random
 import re
+import shutil
 from pathlib import Path
 
 from . import TOOL_VERSION, check, page, records, screen, search, state, xlsx
@@ -23,7 +24,8 @@ DEFAULT_SETTINGS = {
     "language": "en",
     "search": {"sources": ["openalex", "europepmc"], "limit": 1000},
     "screeners": {"A": dict(screen.DEFAULT_SCREENER), "B": dict(screen.DEFAULT_SCREENER)},
-    "screening": {"batch_size": 20, "abstract_chars": 3000},
+    # A batch reply is about 2,000 tokens; the cap leaves room for 20 long quotes and stops a runaway.
+    "screening": {"batch_size": 20, "abstract_chars": 3000, "max_reply_tokens": 16384},
     "chosen_by": {},
 }
 
@@ -84,12 +86,16 @@ def new(folder: Path, language: str = "en") -> dict:
 def set_screener(folder: Path, side: str, model: str, base_url: str | None = None, key_name: str | None = None) -> None:
     """Change one screener before screening starts. Recorded as the researcher's choice."""
     st = state.load(folder)
-    if state.is_closed(st, "screen") or (folder / "5_screen").exists():
-        raise state.GateError("Screening has started; screeners can no longer change (use amend).")
+    if state.is_closed(st, "screen") or (folder / "5_screen" / "screen_settings.json").exists():
+        raise state.GateError(
+            "Screening has started; screeners can no longer change. To change them, start the screen "
+            "over with restart-screen (or amend, once the screen is finished)."
+        )
     if side not in ("A", "B"):
         raise StepError("Screener must be A or B.")
     cfg = settings(folder)
     s = cfg["screeners"][side]
+    screen.require_structured_host(base_url or s["base_url"])
     s["model"] = model
     if base_url:
         s["base_url"] = base_url
@@ -289,31 +295,111 @@ def load_records(folder: Path) -> list[dict]:
 # ------------------------------------------------------------------------------------ step 5
 
 
+def screening_procedure() -> dict:
+    """What makes two screens comparable: tool, rules, prompt template and reply format.
+
+    A screen runs under one procedure from start to end, so both sides, and every batch of a side,
+    were judged the same way.
+    """
+    return {
+        "tool_version": TOOL_VERSION,
+        "rules_version": rules_version(),
+        "prompt_template_sha256": screen.prompt_template_sha256(),
+        "reply_format": screen.REPLY_FORMAT,
+    }
+
+
+def _describe(procedure: dict | None) -> str:
+    """A screening procedure in a few words, for messages."""
+    if not procedure:
+        return "tool 0.2.0 or earlier"
+    return (
+        f"tool {procedure['tool_version']}, rules {procedure['rules_version']}, "
+        f"screening prompt {procedure['prompt_template_sha256'][:8]}"
+    )
+
+
+SCREENER_KEYS = ("base_url", "model", "key_name")
+
+
+def _screening_with_defaults(cfg: dict) -> tuple[dict, dict]:
+    """The review's screening settings, with any setting it predates taken from the tool's defaults.
+
+    A review created by an earlier version lacks settings added since. Each one filled in is
+    recorded as the tool's default, so the results page never presents it as the researcher's choice.
+    """
+    screening = dict(cfg.get("screening", {}))
+    chosen_by = dict(cfg.get("chosen_by", {}))
+    for key, value in DEFAULT_SETTINGS["screening"].items():
+        if key not in screening:
+            screening[key] = value
+            chosen_by[f"screening.{key}"] = (
+                f"tool default, filled in by tool {TOOL_VERSION}: the review was created by an earlier "
+                "version, without this setting"
+            )
+    return screening, chosen_by
+
+
+def _missing_from_snapshot(snap: dict) -> list[str]:
+    """Settings a screen needs that its recorded settings lack."""
+    needed = [*DEFAULT_SETTINGS["screening"], "language", "seed"]
+    missing = [f"screening.{k}" for k in needed if k not in snap.get("screening", {})]
+    for side in ("A", "B"):
+        s = snap.get("screeners", {}).get(side, {})
+        missing += [f"screeners.{side}.{k}" for k in SCREENER_KEYS if k not in s]
+    return missing
+
+
 def run_screen(folder: Path, caller=screen.call_model) -> dict:
-    """Step 5: screens A and B. Resumes if interrupted; closes when both sides are complete."""
+    """Step 5: screens A and B. Resumes if interrupted; closes when both sides are complete.
+
+    It refuses to resume a screen that an earlier procedure started, because the two halves would
+    not be comparable, and a screen whose recorded settings are incomplete, because the settings
+    used would not be on record; `restart_screen` starts it over on record instead. Both checks run
+    before any request is sent.
+    """
     st = state.load(folder)
     state.require_before(folder, st, "screen")
     snap_path = folder / "5_screen" / "screen_settings.json"
     if snap_path.is_file():
         snap = _read_json(snap_path)
+        if snap.get("procedure") != screening_procedure():
+            raise state.GateError(
+                f"This screen was started under {_describe(snap.get('procedure'))}, and the tool now runs "
+                f"{_describe(screening_procedure())}. Continuing would mix two procedures in one screen. "
+                "Start it over on record with restart-screen and a reason; nothing is deleted."
+            )
     else:
         cfg = settings(folder)
+        for s in cfg["screeners"].values():
+            screen.require_structured_host(s["base_url"])
+        screening, chosen_by = _screening_with_defaults(cfg)
         snap = {
+            "procedure": screening_procedure(),
             "screeners": cfg["screeners"],
-            "screening": {**cfg["screening"], "seed": random.SystemRandom().randrange(1, 2**31)},
-            "chosen_by": cfg["chosen_by"],
+            "screening": {
+                **screening,
+                "language": cfg["language"],
+                "seed": random.SystemRandom().randrange(1, 2**31),
+            },
+            "chosen_by": chosen_by,
         }
+    missing = _missing_from_snapshot(snap)
+    if missing:
+        raise state.GateError(
+            f"This screen's recorded settings (5_screen/screen_settings.json) lack {', '.join(missing)}, "
+            "so the settings it would run with are not on record. Start it over on record with "
+            "restart-screen and a reason; nothing is deleted."
+        )
+    if not snap_path.is_file():
         _write_json(snap_path, snap)
-        state.log(st, "screen_started", seed=snap["screening"]["seed"])
+        state.log(st, "screen_started", seed=snap["screening"]["seed"], procedure=snap["procedure"])
         state.save(folder, st)
     recs = load_records(folder)
     crit = (folder / "2_criteria.md").read_text(encoding="utf-8")
-    sc = snap["screening"]
     done = {}
     for side in ("A", "B"):
-        done[side] = screen.run_side(
-            folder, side, recs, crit, snap["screeners"][side], sc["batch_size"], sc["abstract_chars"], sc["seed"], caller
-        )
+        done[side] = screen.run_side(folder, side, recs, crit, snap["screeners"][side], snap["screening"], caller)
     raw_files = sorted(f"5_screen/raw/{p.name}" for p in (folder / "5_screen" / "raw").glob("*.txt"))
     files = [
         "5_screen/screen_settings.json",
@@ -324,6 +410,43 @@ def run_screen(folder: Path, caller=screen.call_model) -> dict:
     ]
     _close(folder, st, "screen", files)
     return done
+
+
+def restart_screen(folder: Path, reason: str) -> dict:
+    """Start an unfinished screen over, both sides, on record. Returns what was set aside.
+
+    For a screen that cannot finish (a batch refused every time) or that an earlier version of the
+    tool started. The whole `5_screen/` folder moves to `superseded/<timestamp>/`, the reason goes
+    into the review's log, and the next screen starts both sides from scratch with a new seed, so A
+    and B are judged under the same procedure. Screeners may be changed before it runs.
+    A finished screen is redone with `amend` instead.
+    """
+    if not reason.strip():
+        raise ValueError("A restart needs a reason; it is written into the review's log.")
+    st = state.load(folder)
+    state.require_before(folder, st, "screen")
+    src = folder / "5_screen"
+    if not src.exists():
+        raise StepError("No screen has started, so there is nothing to restart.")
+    old = _read_json(src / "screen_settings.json") if (src / "screen_settings.json").is_file() else {}
+    set_aside = {side: len(_read_jsonl(src / f"screen_{side}.jsonl")) for side in ("A", "B")}
+    stamp = state.now().replace(":", "")
+    dst = folder / "superseded" / stamp / "5_screen"
+    if dst.exists():
+        raise StepError("Another change was recorded this same second; run the restart again.")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dst))
+    state.log(
+        st,
+        "screen_restarted",
+        reason=reason.strip(),
+        moved_to=f"superseded/{stamp}/5_screen",
+        verdicts_set_aside=set_aside,
+        previous_seed=old.get("screening", {}).get("seed"),
+        previous_procedure=old.get("procedure", "tool 0.2.0 or earlier"),
+    )
+    state.save(folder, st)
+    return {"moved_to": f"superseded/{stamp}/5_screen", "verdicts_set_aside": set_aside}
 
 
 # ------------------------------------------------------------------------------------ step 6
@@ -384,12 +507,20 @@ def _context(folder: Path) -> dict:
             for k, v in st["steps"].items()
         },
         "query_versions": queries,
+        "screening_procedure": snap.get("procedure"),
         "screeners": snap["screeners"],
         "screening": snap["screening"],
-        "batches": len(manifest),
+        "chosen_by": snap.get("chosen_by", {}),
+        "model_calls": len(manifest),
+        "refused_replies": sum(1 for m in manifest if not m.get("ok")),
         "tokens_in": sum(m.get("tokens_in") or 0 for m in manifest),
         "tokens_out": sum(m.get("tokens_out") or 0 for m in manifest),
         "prompt_sha256_per_batch": sorted({m["prompt_sha256"] for m in manifest})[:3] + (["..."] if len(manifest) > 3 else []),
+        "screen_restarts": [
+            {k: e.get(k) for k in ("at", "reason", "moved_to", "verdicts_set_aside")}
+            for e in st["log"]
+            if e["event"] == "screen_restarted"
+        ],
     }
     caveats = [
         "The AI screeners are not validated: their answers are proposals for the researcher, not decisions.",

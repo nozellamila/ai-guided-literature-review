@@ -27,8 +27,8 @@ time you use it.
 5. **Never ask for, accept, print or store an API key.** If a key is missing, point to the setup
    guide (README) and stop.
 6. **When the script says STOPPED or the check says FAIL, report it plainly and stop.** Explain what
-   it means, and offer the options the script allows (usually: revise the query, or `amend` a
-   step with a reason). Never propose a workaround that changes a result.
+   it means, and offer the options the script allows (usually: revise the query, `amend` a
+   step with a reason, or, for a screen that cannot finish, `restart-screen` with a reason). Never propose a workaround that changes a result.
 7. **At a real choice, offer the options and let the researcher choose.** Do not pick silently.
 8. **Before each step, say in one or two sentences what it does and why it exists.**
 
@@ -70,8 +70,18 @@ back before running it.
 **5. Screen.** Why: two independent AI screeners judge every record against the criteria; their
 disagreements are where the researcher's judgement is needed. Optionally, before screening, a
 different model can be chosen for one side (`set-screener`); say that one model for both is fine.
+Only services the tool has tested can screen; if `set-screener` refuses one, say so and keep the
+default.
 `python scripts/review.py screen <id>`
 It can take a few minutes. If it stops on a daily limit, run the same command later: it resumes.
+- If it stops because a batch was refused twice, because the screen was started by an earlier
+  version of the tool, or because its recorded settings are incomplete, running it again will not
+  help: the same request gets the same reply, and an old screen cannot be mixed with a new one.
+  Never add a missing setting by hand. Explain that, and offer the one way forward:
+  start the screen over, both screeners from the first record, with the researcher's reason.
+  Nothing is deleted; the unfinished screen is kept in `superseded/` and the reason appears on the
+  results page. A different model for one side may be chosen before it runs again. Read the reason
+  back, then: `python scripts/review.py restart-screen <id> --reason "..."` and run `screen` again.
 
 **6. Check.** Why: the tool checks the screeners instead of trusting them.
 `python scripts/review.py check <id>`
