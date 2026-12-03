@@ -59,7 +59,6 @@ LABELS = {
         "q_none": "no quote, so this answer is set aside",
         "run": "Run record",
         "undecided": "not decided yet",
-        "nothing": "No record was included by either screener. The known-paper check passed, so this is a checked result for the sources listed above, not a failure to search.",
     },
     "pt": {
         "title": "Resultados da revisão de literatura",
@@ -110,7 +109,6 @@ LABELS = {
         "q_none": "sem citação, então esta resposta foi descartada",
         "run": "Registro da execução",
         "undecided": "ainda não decidido",
-        "nothing": "Nenhum registro foi incluído por nenhum dos triadores. A verificação dos artigos conhecidos passou, então este é um resultado verificado para as fontes listadas acima, e não uma falha de busca.",
     },
 }
 
@@ -201,7 +199,6 @@ def render(ctx: dict) -> str:
     )
     caveats = "".join(f"<li>{e(x)}</li>" for x in ctx["caveats"])
     failures = "".join(f"<li>{e(x)}</li>" for x in check["failures"])
-    nothing = f"<p><b>{t['nothing']}</b></p>" if check["nothing_found"] and check["result"] == "PASS" else ""
     purpose = t["purpose_" + ctx["question"]["purpose"]]
     filters = "".join(
         f'<button data-f="{f}"{" class=on" if f == "all" else ""}>{t["f_" + k]}</button>'
@@ -222,7 +219,6 @@ def render(ctx: dict) -> str:
 <p><b>{t["question"]}:</b> {e(ctx["question"]["text"])}<br><b>{t["purpose"]}:</b> {purpose}</p>
 <p><span class="banner {check["result"]}">{t["result"]}: {check["result"]}</span></p>
 {f"<h2>{t['failures']}</h2><ul>{failures}</ul>" if failures else ""}
-{nothing}
 <h2>{t["caveats"]}</h2><ul>{caveats}</ul>
 <h2>{t["how"]}</h2>
 <h3>{t["criteria"]}</h3><pre>{e(ctx["criteria"])}</pre>
