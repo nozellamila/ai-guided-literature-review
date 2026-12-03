@@ -102,6 +102,8 @@ their terms. **Never put patient data or anything confidential into a review.**
 
 - Only titles and abstracts are searched and read, not full texts.
 - The AI screeners are not validated: their answers are proposals, and the page says so.
+- The screeners read text written by others. A paper's abstract could try to sway them, which is
+  one more reason the final decision is yours.
 - Two open sources are searched (OpenAlex and Europe PMC); subscription databases such as Scopus
   or Web of Science are not, and the page says so.
 - Free tiers have daily limits; an interrupted screening resumes where it stopped.

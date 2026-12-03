@@ -103,6 +103,8 @@ revisão.**
 
 - Só títulos e resumos são pesquisados e lidos, não os textos completos.
 - Os triadores de IA não são validados: as respostas deles são propostas, e a página diz isso.
+- Os triadores leem textos escritos por outras pessoas. O resumo de um artigo pode tentar
+  influenciá-los, e esse é mais um motivo para a decisão final ser sua.
 - Duas fontes abertas são pesquisadas (OpenAlex e Europe PMC); bases por assinatura, como Scopus
   ou Web of Science, não, e a página diz isso.
 - Planos gratuitos têm limites diários; uma triagem interrompida continua de onde parou.
