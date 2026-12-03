@@ -14,13 +14,17 @@ earlier is caught and stops the review. This guards against accidents and honest
 against someone set on cheating: whoever can edit the files can also edit the record that protects
 them.
 
+**Tested on a paid Claude plan.** The free plan has not been tested yet. If you try it, please tell
+us how it went (see [Problems and questions](#problems-and-questions)).
+
 ## Why not just ask a chatbot for papers?
 
 A chat model writes the most likely continuation of what you typed. Ask it for papers supporting
 an idea and it tends to agree with you, and it can produce references that look real and are not.
 This tool keeps the useful part, an AI reading hundreds of abstracts quickly, and puts around it
 the habits of a careful review: criteria fixed before searching, a real database search anyone can
-repeat, two independent screeners, a check of every quote, and the decisions left to you.
+rerun, two independent screeners, a check that every quote is really in its abstract, and the
+decisions left to you.
 The rules it follows, and how each is enforced, are in [RULES.md](RULES.md).
 
 ## The eight steps
@@ -30,17 +34,27 @@ The rules it follows, and how each is enforced, are in [RULES.md](RULES.md).
 | 1. Question | Write your question in one sentence | A review answers one question, decided before looking |
 | 2. Criteria | Say what makes a paper relevant, what excludes it, and what would count *against* your idea | So the results cannot reshape what counts; a review that only looks for support finds support |
 | 3. Known papers | Give at least one paper the search must find | Proves the search reaches the right literature |
-| 4. Search | Agree the search words with Claude | The exact query is saved and run in titles and abstracts on every source, so anyone can repeat it |
+| 4. Search | Agree the search words with Claude | The exact query is saved and run in titles and abstracts on every source, so anyone can rerun it (databases grow, so later counts may differ) |
 | 5. Screen | Wait a few minutes | Two AI screeners read every abstract independently |
 | 6. Check | Read the result | The tool checks the screeners: every quote, and the known papers |
 | 7. Results | Open the page and the sheet | Every record, disagreements first, nothing summarised away |
 | 8. Decisions | Decide each candidate, with a reason | The AI proposes; you decide |
 
+## What the results look like
+
+![An example results page](docs/results-page.png)
+
+*An example results page, made with invented papers. The answers of the two AI screeners sit side
+by side; each inclusion shows the words it quoted and whether they were found in the abstract.
+Disagreements come first. The last column is your decision. (The page is in the language chosen
+for the review.)*
+
 ## What you need
 
 - A Claude account. Tested on a paid plan; the free plan has not been tested yet.
 - A free Google Gemini API key (for the screening model).
-- A free OpenAlex API key (for the search).
+- A free OpenAlex API key (for the search). Recommended, not required: without it the search still
+  works, on a free daily allowance shared with everyone using the same network.
 - About 15 minutes for the setup, once.
 
 An API key is like a password that lets a program use a service on your behalf. Keep yours
@@ -54,7 +68,7 @@ chat ever seeing it.
 2. **Get an OpenAlex key.** Create a free account at <https://openalex.org>, then open your
    account's API settings and copy the key.
 3. **Download the tool.** Get the file `ai-guided-literature-review.zip` from this project's
-   *Releases* page (or from the person who shared it with you). Do not unzip it.
+   [Releases page](https://github.com/nozellamila/ai-guided-literature-review/releases) (or from the person who shared it with you). Do not unzip it.
 4. **Turn on files.** In Claude, open *Settings > Capabilities* and turn on
    *Create and edit files*.
 5. **Allow the three websites the tool uses.** On the same page, in the network settings, allow:
@@ -62,7 +76,7 @@ chat ever seeing it.
 6. **Give the tool your keys, safely.** In the desktop app, open the settings of the *Default*
    environment and go to *Network secrets*. Add two secrets, both of type **Bearer**:
    - host `generativelanguage.googleapis.com`, value: your Gemini key;
-   - host `api.openalex.org`, value: your OpenAlex key.
+   - host `api.openalex.org`, value: your OpenAlex key (skip this one if you have no OpenAlex key).
 
    The preview should read `Authorization: Bearer ***`. The app then adds the key to the tool's
    requests on the way out; neither the chat nor the tool ever sees it.
@@ -92,6 +106,46 @@ Make the folder available to Claude Code as a skill (for example, copy or link i
 `~/.claude/skills/`), or run the steps yourself: `python scripts/review.py --help`.
 Python 3.10 or newer, standard library only: nothing to install.
 
+## What it costs
+
+The tool and the keys are free; you need a Claude plan to use it (tested on a paid plan, see the
+top of this page). Only the screening uses up an allowance: each of the two screeners sends
+one request for every 20 records, so a search that finds 300 records uses 30 requests per screener,
+60 in all. Google's free tier allows a limited number of requests per minute and per day, and the
+numbers change; see [Google's rate limits page](https://ai.google.dev/gemini-api/docs/rate-limits).
+If a review reaches the daily limit, screening pauses; the next day, ask Claude to continue, and it
+picks up where it stopped.
+
+## When Claude says STOPPED
+
+STOPPED means the tool refused to go on, on purpose, and Claude tells you why in plain words.
+Nothing is lost: the review waits at the step where it stopped. The usual reasons:
+
+- **A daily limit was reached.** Try again later, or the next day. Screening continues where it
+  stopped.
+- **The search found more records than the limit** (the most records one source may return: 1,000
+  unless you change it). Narrow the search words with Claude, or ask Claude to raise the limit.
+  More records means more screening requests.
+- **A paper the search must find was not found.** Revise the search words with Claude. Every
+  attempt stays on record.
+- **A key is missing or wrong.** See the next section.
+
+If the check says **FAIL**, the screeners missed a paper they had to find, or included a paper you
+named in step 3 as one to leave out. The results page says which paper it was. The review stops
+until you fix the cause with Claude, usually the search words or the criteria; the change and your
+reason stay on record.
+
+### Is my setup working?
+
+The first request to OpenAlex happens at step 3, when the tool looks up your known papers. If the
+OpenAlex key is wrong, Claude says STOPPED there, with a message from OpenAlex about the key. The
+first request to Gemini happens at step 5, screening. If the Gemini key is missing or wrong, Claude
+says STOPPED there, with a message from Google about the key or the "Authorization header" (the
+part of the request that carries the key).
+
+Either way, go back to setup step 6 and check that secret: the host is spelled exactly as shown,
+the type is **Bearer**, and the whole key was copied. Then ask Claude to run the step again.
+
 ## Your data
 
 Only bibliographic records (titles and abstracts from public databases) are sent to the screening
@@ -110,3 +164,18 @@ their terms. **Never put patient data or anything confidential into a review.**
 - Screening uses Google Gemini. Other AI services are not supported yet.
 - If screening gets stuck, or was started by an older version of the tool, Claude offers to start
   it over and asks you for a reason. Nothing is lost: the unfinished screening is kept.
+
+## Problems and questions
+
+Made by Mila Nozella. To report a problem or ask a question, open an issue on
+[this project's GitHub page](https://github.com/nozellamila/ai-guided-literature-review/issues). Say what you did, what Claude answered, and the tool
+version shown in the *Run record* at the bottom of your results page. Never include a key.
+
+## How to cite
+
+If you use this tool in your work, please cite it:
+
+> Nozella, M. (2026). *AI-guided literature review* (Version X.Y.Z) [Computer software]. https://github.com/nozellamila/ai-guided-literature-review
+
+Replace X.Y.Z with the tool version shown in your results page's *Run record* (`tool_version`), so
+readers know which rules your review followed.
