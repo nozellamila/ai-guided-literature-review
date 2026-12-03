@@ -146,13 +146,17 @@ Test: `tests/test_rules.py::test_unchosen_screener_follows_current_default`
 
 A screener that includes a record must copy the words from the abstract that justify it. The tool
 checks that those words are really there, ignoring typography (markup, dashes, spacing) but never
-wording. An inclusion without a real quote does not count: that one answer is set aside, the record
+wording. A quote may skip text with "...", and then every part counts: each part must have at
+least 5 words (a judgment, not a published threshold) and must be found as whole words, so a word
+hidden inside a longer one ("no" in "known") does not count. This proves the words are in the
+abstract; whether they justify the inclusion is still yours to judge. An inclusion without a real quote does not count: that one answer is set aside, the record
 is flagged and shown first, and you read it and decide. The rest of the review stands, and the
 agreement between the screeners is measured only on answers that stand.
 
 Test: `tests/test_rules.py::test_misquote_sets_aside_only_that_answer`
 Test: `tests/test_rules.py::test_quote_check_ignores_typography_not_wording`
 Test: `tests/test_rules.py::test_quote_check_checks_every_piece_of_an_elided_quote`
+Test: `tests/test_rules.py::test_quote_check_needs_five_whole_words_per_part`
 
 ### 13. The known papers test the screeners
 

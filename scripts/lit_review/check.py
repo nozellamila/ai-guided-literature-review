@@ -19,7 +19,7 @@ What does not make it fail, and is reported instead:
 
 from __future__ import annotations
 
-from .quotes import quote_ok
+from .quotes import MIN_WORDS, quote_ok, too_short
 from .screen import shown_text
 
 
@@ -53,7 +53,12 @@ def run_check(records: list[dict], verdicts: dict[str, dict[str, dict]], known: 
             ok = quote_ok(v["quote"], shown_text(by_rid[rid], abstract_chars))
             quote_rows.append({"side": side, "rid": rid, "quote_ok": ok})
             if ok is not True:
-                why = "gave no quote" if ok is None else "quoted words that are not in the abstract"
+                if ok is None:
+                    why = "gave no quote"
+                elif too_short(v["quote"]):
+                    why = f"gave a quote with a part shorter than {MIN_WORDS} words"
+                else:
+                    why = "quoted words that are not in the abstract"
                 flagged.append({"side": side, "rid": rid, "why": why})
     set_aside = {(f["side"], f["rid"]) for f in flagged}
     # Inclusions that stand: the ones whose quote was found in the abstract.

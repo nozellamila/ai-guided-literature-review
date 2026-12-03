@@ -504,9 +504,13 @@ def test_misquote_sets_aside_only_that_answer(tmp_path):
 def test_quote_check_ignores_typography_not_wording():
     from lit_review.quotes import quote_ok
 
-    abstract = "The mean firing rate (FR<sub>MEAN</sub>) versus recruitment threshold was analysed. Torque fell by 5%."
+    abstract = (
+        "The mean firing rate (FR<sub>MEAN</sub>) versus recruitment threshold was analysed. "
+        "Torque fell by 5% in every participant (p=0.02)."
+    )
     assert quote_ok("mean firing rate (FR_MEAN) versus recruitment threshold was analysed", abstract) is True
-    assert quote_ok("versus recruitment threshold was analysed. ... Torque fell by 5%", abstract) is True
+    assert quote_ok("versus recruitment threshold was analysed. ... Torque fell by 5% in every participant", abstract) is True
+    assert quote_ok("Torque fell by 5% in every participant (p = 0.02)", abstract) is True  # spacing only
     assert quote_ok("mean firing rate versus recruitment threshold was analysed", abstract) is False  # a word dropped
     assert quote_ok("The drug reduced torque by 5% and raised the firing rate", abstract) is False
     assert quote_ok("", abstract) is None
@@ -515,11 +519,30 @@ def test_quote_check_ignores_typography_not_wording():
 def test_quote_check_checks_every_piece_of_an_elided_quote():
     from lit_review.quotes import quote_ok
 
-    abstract = "Firing rates decreased as recruitment threshold increased. Torque was stable."
-    assert quote_ok("Firing rates decreased ... Torque was stable", abstract) is True
-    assert quote_ok("no effect ... firing rates decreased as recruitment threshold increased", abstract) is False
-    assert quote_ok("firing rates decreased as recruitment threshold increased ... no effect", abstract) is False
+    abstract = "Firing rates decreased as recruitment threshold increased. Torque was stable across all trials."
+    assert quote_ok("Firing rates decreased as recruitment ... Torque was stable across all", abstract) is True
+    assert quote_ok("no effect was found in ... firing rates decreased as recruitment threshold increased", abstract) is False
+    assert quote_ok("firing rates decreased as recruitment threshold increased ... no effect was found here", abstract) is False
     assert quote_ok("...", abstract) is False
+
+
+def test_quote_check_needs_five_whole_words_per_part(tmp_path):
+    from lit_review.quotes import quote_ok
+
+    abstract = "It is known that firing rates decreased as recruitment threshold increased in all muscles."
+    assert quote_ok("muscles", abstract) is False  # one word proves nothing
+    assert quote_ok("no ... firing rates decreased as recruitment threshold increased", abstract) is False
+    assert quote_ok("unitfiring", "Motor unit firing rates were measured.") is False
+    assert quote_ok("own that firing rates decreased", abstract) is False  # letters inside "known"
+    assert quote_ok("known that firing rates decreased", abstract) is True
+
+    def short_quote(rid, title, abstract, model):
+        include = "motor unit" in title.lower()
+        return (include, "the firing rate" if include else "")
+
+    folder = review_until(tmp_path / "r12d", "check", caller=caller_from(short_quote))
+    report = json.loads((folder / "6_check.json").read_text(encoding="utf-8"))
+    assert report["flagged"] and all("shorter than 5 words" in f["why"] for f in report["flagged"])
 
 
 # 13

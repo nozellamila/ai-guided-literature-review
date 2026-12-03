@@ -21,7 +21,8 @@ exactly once, and no other id appears.
   criteria, false otherwise.
 - `quote` is REQUIRED when `include` is true: copy, word for word, the sentence or phrase of the
   title or abstract that shows the record meets the criteria. You may join two exact spans of the
-  same record with `...`. Never paraphrase inside a quote. Use "" when `include` is false.
+  same record with `...`. Each span must be at least 5 whole words long. Never paraphrase inside a
+  quote. Use "" when `include` is false.
 - `reason` says which criterion decided it. Write every `reason` in {{LANGUAGE}}, even when the
   record is in another language. The `quote` stays in the record's own words.
 
