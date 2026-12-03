@@ -22,7 +22,7 @@ from helpers import (
     scripted_caller,
     searchers,
 )
-from lit_review import TOOL_VERSION, records, search, state, steps, xlsx
+from lit_review import TOOL_VERSION, net, records, search, state, steps, xlsx
 from lit_review import screen as sc
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -326,7 +326,7 @@ def test_two_screens_read_different_orders(tmp_path):
     a = [r["rid"] for r in sc.order_for(recs, "A", 7)]
     b = [r["rid"] for r in sc.order_for(recs, "B", 7)]
     assert a != b and sorted(a) == sorted(b)
-    steps.set_screener(folder, "B", "another-model", key_name="OTHER_KEY")
+    steps.set_screener(folder, "B", "another-model", key_name="OTHER_API_KEY")
     steps.run_screen(folder, caller=honest_caller(prompts))
     snap = json.loads((folder / "5_screen" / "screen_settings.json").read_text(encoding="utf-8"))
     assert snap["screeners"]["B"]["model"] == "another-model" and snap["chosen_by"]["screeners.B"] == "researcher"
@@ -648,6 +648,20 @@ def test_no_key_written_to_review(tmp_path):
     for path in folder.rglob("*"):
         if path.is_file():
             assert secret.encode() not in path.read_bytes(), f"key found in {path.name}"
+
+
+def test_only_api_key_names_are_read_as_keys(tmp_path):
+    folder = review_until(tmp_path / "r17b", "search")
+    before = (folder / "settings.json").read_bytes()
+
+    with pytest.raises(ValueError, match="'HOME' is not a key name"):
+        steps.set_screener(folder, "A", "some-model", key_name="HOME")
+    with pytest.raises(ValueError, match="not a key name"):
+        net.read_key("PATH")
+
+    assert (folder / "settings.json").read_bytes() == before  # a refused name changes nothing
+    steps.set_screener(folder, "A", "some-model", key_name="GEMINI_API_KEY")
+    assert steps.settings(folder)["screeners"]["A"]["key_name"] == "GEMINI_API_KEY"
 
 
 # 19

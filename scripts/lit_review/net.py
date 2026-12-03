@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +21,7 @@ from pathlib import Path
 
 TOOL_ROOT = Path(__file__).resolve().parents[2]
 USER_AGENT = "ai-guided-literature-review/0.1"
+KEY_NAME = re.compile(r"[A-Z][A-Z0-9_]*_API_KEY")
 
 
 class HttpError(Exception):
@@ -30,11 +32,20 @@ class HttpError(Exception):
         self.status = status
 
 
+def require_key_name(name: str) -> None:
+    """Refuse a name that is not an API key's, so no other setting on the computer is sent as a key."""
+    if not KEY_NAME.fullmatch(name or ""):
+        raise ValueError(
+            f"'{name}' is not a key name. A key name is written in capitals and ends in _API_KEY, for example GEMINI_API_KEY."
+        )
+
+
 def read_key(name: str, env_file: Path | None = None) -> str | None:
     """The value of key `name` from the environment or a `.env` file, else None.
 
     `env_file` defaults to the tool's own `.env`; tests give their own, so the real reading runs.
     """
+    require_key_name(name)
     value = os.environ.get(name, "").strip()
     if value:
         return value

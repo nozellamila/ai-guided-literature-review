@@ -12,7 +12,7 @@ import re
 import shutil
 from pathlib import Path
 
-from . import TOOL_VERSION, check, page, records, screen, search, state, xlsx
+from . import TOOL_VERSION, check, net, page, records, screen, search, state, xlsx
 
 RULES_PATH = Path(__file__).resolve().parents[2] / "RULES.md"
 DECISIONS = ["adopt", "discard", "read-full-text", "undecided"]
@@ -93,6 +93,8 @@ def set_screener(folder: Path, side: str, model: str, base_url: str | None = Non
         )
     if side not in ("A", "B"):
         raise StepError("Screener must be A or B.")
+    if key_name:
+        net.require_key_name(key_name)
     cfg = settings(folder)
     s = cfg["screeners"][side]
     screen.require_structured_host(base_url or s["base_url"])
