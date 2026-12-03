@@ -2,13 +2,26 @@
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
 import pytest
-from helpers import ANCHOR, NEGATIVE, caller_from, honest_caller, lookup, reply, review_until, scripted_caller, searchers
+from helpers import (
+    ANCHOR,
+    NEGATIVE,
+    caller_from,
+    honest_caller,
+    local_model_service,
+    lookup,
+    reply,
+    review_until,
+    scripted_caller,
+    searchers,
+)
 from lit_review import TOOL_VERSION, records, search, state, steps, xlsx
 from lit_review import screen as sc
 
@@ -610,10 +623,28 @@ def test_nothing_found_reported_only_when_checked(tmp_path):
 
 
 # 18
-def test_no_key_written_to_review(tmp_path, monkeypatch):
-    secret = "sk-test-0123456789-secret-value"
-    monkeypatch.setenv("GEMINI_API_KEY", secret)
-    folder = review_until(tmp_path / "r17", "present")
+def test_no_key_written_to_review(tmp_path):
+    # The real key path runs: the key is read from a private file by `net.read_key`, and the
+    # request is built by `call_model` and `net.request_json`. Only the connection is local.
+    name, secret = "REVIEW_TEST_API_KEY", "sk-test-0123456789-secret-value"
+    assert name not in os.environ, "the key must come from the file below"
+    env_file = tmp_path / "private" / ".env"
+    env_file.parent.mkdir()
+    env_file.write_text(f"{name}={secret}\n", encoding="utf-8")
+    sent = []
+    caller = functools.partial(sc.call_model, env_file=env_file, urlopen=local_model_service(sent))
+    folder = review_until(tmp_path / "r17", "search")
+    for side in ("A", "B"):
+        steps.set_screener(folder, side, sc.DEFAULT_SCREENER["model"], key_name=name)
+
+    steps.run_screen(folder, caller=caller)
+    steps.run_check(folder)
+    steps.present(folder)
+
+    assert sent, "no request went out"
+    for req in sent:
+        assert req.get_header("Authorization") == "Bearer " + secret
+        assert secret not in req.full_url and secret.encode() not in req.data
     for path in folder.rglob("*"):
         if path.is_file():
             assert secret.encode() not in path.read_bytes(), f"key found in {path.name}"

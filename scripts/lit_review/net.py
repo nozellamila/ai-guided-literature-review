@@ -30,12 +30,15 @@ class HttpError(Exception):
         self.status = status
 
 
-def read_key(name: str) -> str | None:
-    """The value of key `name` from the environment or the tool's `.env`, else None."""
+def read_key(name: str, env_file: Path | None = None) -> str | None:
+    """The value of key `name` from the environment or a `.env` file, else None.
+
+    `env_file` defaults to the tool's own `.env`; tests give their own, so the real reading runs.
+    """
     value = os.environ.get(name, "").strip()
     if value:
         return value
-    env = TOOL_ROOT / ".env"
+    env = env_file or TOOL_ROOT / ".env"
     if env.is_file():
         for line in env.read_text(encoding="utf-8").splitlines():
             k, sep, v = line.strip().partition("=")
@@ -56,6 +59,7 @@ def request_json(
     wait_on_429: float = 30.0,
     retries_on_server_error: int = 3,
     wait_on_server_error: float = 10.0,
+    urlopen=urllib.request.urlopen,
 ) -> tuple[dict, dict]:
     """GET (or POST when `body` is given) and parse JSON. Returns (data, response headers).
 
@@ -63,6 +67,8 @@ def request_json(
     requests per minute. A brief server fault (500, 502, 503, 504, or a timeout) is retried too:
     open bibliographic services have them, and one should not stop a review. Any other failure
     raises `HttpError` with the server's own message, never the key.
+
+    `urlopen` sends the finished request; tests give a local one that sees exactly what would go out.
     """
     data = json.dumps(body).encode() if body is not None else None
     headers = {"User-Agent": USER_AGENT, "Accept": "application/json"}
@@ -75,7 +81,7 @@ def request_json(
         while True:
             req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
             try:
-                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                with urlopen(req, timeout=timeout) as resp:
                     return json.load(resp), dict(resp.headers.items())
             except urllib.error.HTTPError as e:
                 message = _error_message(e)

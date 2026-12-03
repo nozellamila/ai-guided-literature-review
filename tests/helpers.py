@@ -6,6 +6,7 @@ these are ordinary functions with fixed, readable behaviour.
 
 from __future__ import annotations
 
+import io
 import json
 import re
 import sys
@@ -130,6 +131,33 @@ def honest_caller(prompts: list[str] | None = None):
         return reply(verdicts), {"finish_reason": "stop", "usage": {"prompt_tokens": 100, "completion_tokens": 20}}
 
     return call
+
+
+class _Response(io.BytesIO):
+    """What `urlopen` gives back: a readable JSON body, with headers."""
+
+    def __init__(self, payload: dict):
+        super().__init__(json.dumps(payload).encode())
+        self.headers = {}
+
+
+def local_model_service(sent: list):
+    """An `urlopen` standing in for the screening service.
+
+    It keeps every request exactly as the tool built it (URL, headers, body), so a test can see what
+    would have left the computer, and answers like `honest_caller`.
+    """
+    honest = honest_caller()
+
+    def urlopen(req, timeout=None):
+        sent.append(req)
+        body = json.loads(req.data)
+        text, info = honest({"model": body["model"]}, body["messages"][0]["content"], body["response_format"], body["max_tokens"])
+        return _Response(
+            {"choices": [{"message": {"content": text}, "finish_reason": info["finish_reason"]}], "usage": info["usage"]}
+        )
+
+    return urlopen
 
 
 def caller_from(rule):

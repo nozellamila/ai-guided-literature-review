@@ -239,15 +239,26 @@ def request_body(screener: dict, prompt: str, reply_format: dict, max_reply_toke
     }
 
 
-def call_model(screener: dict, prompt: str, reply_format: dict, max_reply_tokens: int) -> tuple[str, dict]:
+def call_model(
+    screener: dict,
+    prompt: str,
+    reply_format: dict,
+    max_reply_tokens: int,
+    *,
+    env_file: Path | None = None,
+    urlopen=None,
+) -> tuple[str, dict]:
     """One request to the screening model.
 
     Returns (reply text, info), where info holds the finish reason and the service's full token
-    usage, both written to the manifest.
+    usage, both written to the manifest. `env_file` and `urlopen` are passed on to `net`; only
+    tests set them.
     """
     body = request_body(screener, prompt, reply_format, max_reply_tokens)
     url = screener["base_url"].rstrip("/") + "/chat/completions"
-    data, _ = net.request_json(url, body=body, bearer=net.read_key(screener["key_name"]), timeout=300)
+    bearer = net.read_key(screener["key_name"], env_file)
+    sender = {"urlopen": urlopen} if urlopen else {}
+    data, _ = net.request_json(url, body=body, bearer=bearer, timeout=300, **sender)
     choice = data["choices"][0]
     info = {"finish_reason": choice.get("finish_reason"), "usage": data.get("usage", {})}
     return choice["message"]["content"] or "", info
