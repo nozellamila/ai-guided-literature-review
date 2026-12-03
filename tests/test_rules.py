@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -125,6 +126,20 @@ def test_too_many_records_stops(tmp_path):
     with pytest.raises(steps.StepError, match="5000 records match"):
         steps.run_search(folder, "broad", searchers={"openalex": too_many, "europepmc": lambda q, n: []})
     assert not state.is_closed(state.load(folder), "search")
+
+
+def test_every_source_searches_titles_and_abstracts(tmp_path):
+    query = "motor unit AND recruitment threshold"  # the query review_until saves
+    folder = review_until(tmp_path / "r6c", "present")
+
+    version = json.loads((folder / "4_search" / "queries.jsonl").read_text(encoding="utf-8").splitlines()[-1])
+    assert version["sent"] == {"openalex": f"title_and_abstract.search:{query}", "europepmc": f"TITLE_ABS:({query})"}
+    # The requests the real searchers build carry exactly the recorded text.
+    openalex = urllib.parse.parse_qs(urllib.parse.urlsplit(search._openalex_url(query, 1, None)).query)
+    assert openalex["filter"] == [version["sent"]["openalex"]]
+    assert search._europepmc_params(query, 1, "lite")["query"] == version["sent"]["europepmc"]
+    html = (folder / "7_results.html").read_text(encoding="utf-8")
+    assert f"<code>TITLE_ABS:({query})</code>" in html
 
 
 # 7

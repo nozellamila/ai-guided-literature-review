@@ -1,6 +1,8 @@
 """Searching OpenAlex and Europe PMC with one saved query, and checking the known papers.
 
-The query is run exactly as saved, in full, on every source. A search that returns more records
+The query is run exactly as saved on every source, in titles and abstracts only: the screeners read
+only titles and abstracts, so a record that matched only in a full text could not be judged on what
+matched. `sent_query` gives the exact text each source receives, and the review records it. A search that returns more records
 than the review's limit stops and says so; it is never cut short silently, because a cut-off list
 looks complete and is not.
 """
@@ -32,6 +34,15 @@ def abstract_from_inverted_index(index: dict | None) -> str:
     return " ".join(words[i] for i in sorted(words))
 
 
+def sent_query(source: str, query: str) -> str:
+    """The saved query exactly as it is sent to `source`, limited to titles and abstracts."""
+    if source == "openalex":
+        return f"title_and_abstract.search:{query}"
+    if source == "europepmc":
+        return f"TITLE_ABS:({query})"
+    raise ValueError(f"Unknown source {source!r}.")
+
+
 def openalex_count(query: str) -> int:
     """How many works match `query` in title and abstract."""
     data, _ = net.request_json(_openalex_url(query, per_page=1, cursor=None), bearer=net.read_key("OPENALEX_API_KEY"))
@@ -40,7 +51,7 @@ def openalex_count(query: str) -> int:
 
 def _openalex_url(query: str, per_page: int, cursor: str | None) -> str:
     params = {
-        "filter": f"title_and_abstract.search:{query}",
+        "filter": sent_query("openalex", query),
         "per-page": str(per_page),
         "select": "id,doi,title,publication_year,primary_location,abstract_inverted_index,authorships,type,is_retracted",
     }
@@ -80,22 +91,28 @@ def search_openalex(query: str, limit: int) -> list[dict]:
     return out
 
 
+def _europepmc_params(query: str, page_size: int, result_type: str, cursor: str | None = None) -> dict:
+    params = {"query": sent_query("europepmc", query), "format": "json", "pageSize": str(page_size), "resultType": result_type}
+    if cursor:
+        params["cursorMark"] = cursor
+    return params
+
+
 def europepmc_count(query: str) -> int:
-    """How many records match `query` in Europe PMC."""
-    params = {"query": query, "format": "json", "pageSize": "1", "resultType": "lite"}
-    data, _ = net.request_json(EUROPEPMC + "?" + urllib.parse.urlencode(params))
+    """How many records match `query` in title and abstract in Europe PMC."""
+    data, _ = net.request_json(EUROPEPMC + "?" + urllib.parse.urlencode(_europepmc_params(query, 1, "lite")))
     return int(data.get("hitCount", 0))
 
 
 def search_europepmc(query: str, limit: int) -> list[dict]:
-    """All Europe PMC records matching `query`. Raises `TooManyRecords` above `limit`."""
+    """All Europe PMC records matching `query` in title and abstract. Raises `TooManyRecords` above `limit`."""
     count = europepmc_count(query)
     if count > limit:
         raise TooManyRecords(f"Europe PMC: {count} records match, above the limit of {limit}.")
     # Pages of 100: a page of 1,000 full records timed out when measured, 100 and 500 did not.
     out, cursor = [], "*"
     while True:
-        params = {"query": query, "format": "json", "pageSize": "100", "resultType": "core", "cursorMark": cursor}
+        params = _europepmc_params(query, 100, "core", cursor)
         data, _ = net.request_json(EUROPEPMC + "?" + urllib.parse.urlencode(params))
         results = data.get("resultList", {}).get("result", [])
         for r in results:

@@ -28,7 +28,7 @@ The rules it follows, and how each is enforced, are in [RULES.md](RULES.md).
 | 1. Question | Write your question in one sentence | A review answers one question, decided before looking |
 | 2. Criteria | Say what makes a paper relevant, what excludes it, and what would count *against* your idea | So the results cannot reshape what counts; a review that only looks for support finds support |
 | 3. Known papers | Give at least one paper the search must find | Proves the search reaches the right literature |
-| 4. Search | Agree the search words with Claude | The exact query is saved and run in full, so anyone can repeat it |
+| 4. Search | Agree the search words with Claude | The exact query is saved and run in titles and abstracts on every source, so anyone can repeat it |
 | 5. Screen | Wait a few minutes | Two AI screeners read every abstract independently |
 | 6. Check | Read the result | The tool checks the screeners: every quote, and the known papers |
 | 7. Results | Open the page and the sheet | Every record, disagreements first, nothing summarised away |
@@ -98,7 +98,7 @@ their terms. **Never put patient data or anything confidential into a review.**
 
 ## Limits of this version
 
-- Only titles and abstracts are read, not full texts.
+- Only titles and abstracts are searched and read, not full texts.
 - The AI screeners are not validated: their answers are proposals, and the page says so.
 - Two open sources are searched (OpenAlex and Europe PMC); subscription databases such as Scopus
   or Web of Science are not, and the page says so.

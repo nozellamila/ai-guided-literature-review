@@ -52,12 +52,15 @@ Test: `tests/test_rules.py::test_known_papers_required_and_checked`
 
 ### 6. The search runs exactly the saved query, and every attempt is recorded
 
-The query is run in full on every source, and every version tried is recorded with its date and
-counts. A search that matches more records than the review's limit stops and says so; it is never
+The query is run in full on every source, in titles and abstracts only, because the screeners
+read only titles and abstracts: OpenAlex searches title and abstract (`title_and_abstract.search`),
+Europe PMC gets the query wrapped as `TITLE_ABS:(...)`. The exact text sent to each source is
+recorded and shown on the results page. Every version tried is recorded with its date and counts. A search that matches more records than the review's limit stops and says so; it is never
 cut short silently, because a cut-off list looks complete.
 
 Test: `tests/test_rules.py::test_every_query_version_recorded`
 Test: `tests/test_rules.py::test_too_many_records_stops`
+Test: `tests/test_rules.py::test_every_source_searches_titles_and_abstracts`
 
 ### 7. A missing must-find paper keeps the search open
 

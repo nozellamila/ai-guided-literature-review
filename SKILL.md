@@ -57,7 +57,8 @@ at least one must-find DOI (a DOI is the paper's permanent identifier, it starts
 optionally a must-exclude DOI. They are never shown to the screeners.
 `python scripts/review.py known <id> --must-find 10.xxxx/... --must-exclude 10.xxxx/...`
 
-**4. Search.** Why: the exact query is saved and run in full, so anyone can repeat it. Help build
+**4. Search.** Why: the exact query is saved and run in full, in titles and abstracts on every
+source, so anyone can repeat it. Help build
 it from three blocks joined by AND: what was done or measured, in whom, and what makes a paper
 relevant. Use OR between synonyms inside a block and quotes for exact phrases. Read the full query
 back before running it.

@@ -26,6 +26,7 @@ LABELS = {
         "not_found": "not retrieved",
         "query": "Search query (exactly as run)",
         "query_versions": "query versions tried",
+        "sent": "Sent to each source (titles and abstracts only)",
         "sources": "Sources searched",
         "not_searched": "Not searched",
         "counts": "Counts",
@@ -76,6 +77,7 @@ LABELS = {
         "not_found": "não recuperado",
         "query": "Busca (exatamente como foi executada)",
         "query_versions": "versões da busca testadas",
+        "sent": "Enviada a cada fonte (só títulos e resumos)",
         "sources": "Fontes pesquisadas",
         "not_searched": "Não pesquisadas",
         "counts": "Contagens",
@@ -199,6 +201,7 @@ def render(ctx: dict) -> str:
     )
     caveats = "".join(f"<li>{e(x)}</li>" for x in ctx["caveats"])
     failures = "".join(f"<li>{e(x)}</li>" for x in check["failures"])
+    sent = "".join(f"<li>{e(name)}: <code>{e(q)}</code></li>" for name, q in ctx.get("sent", {}).items())
     purpose = t["purpose_" + ctx["question"]["purpose"]]
     filters = "".join(
         f'<button data-f="{f}"{" class=on" if f == "all" else ""}>{t["f_" + k]}</button>'
@@ -224,6 +227,7 @@ def render(ctx: dict) -> str:
 <h3>{t["criteria"]}</h3><pre>{e(ctx["criteria"])}</pre>
 <h3>{t["known"]}</h3><ul>{"".join(known_items)}</ul>
 <h3>{t["query"]}</h3><pre>{e(ctx["query"])}</pre><p class="small">{ctx["query_versions"]} {t["query_versions"]}</p>
+{f"<p><b>{t['sent']}:</b></p><ul>{sent}</ul>" if sent else ""}
 <p><b>{t["sources"]}:</b> {e(", ".join(ctx["sources_searched"]))}<br><b>{t["not_searched"]}:</b> {e(ctx["sources_not_searched"])}</p>
 <h3>{t["counts"]}</h3><ul><li>{c["retrieved"]} {t["retrieved"]}</li><li>{c["merged"]} {t["after_merge"]}</li>
 <li>{c["dropped_toc"]} {t["dropped"]}</li><li>{c["retracted"]} {t["retracted"]}</li></ul>

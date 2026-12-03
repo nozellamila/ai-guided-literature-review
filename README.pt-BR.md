@@ -29,7 +29,7 @@ garantida, estão em [RULES.md](RULES.md) (em inglês).
 | 1. Pergunta | Escreve sua pergunta numa frase | Uma revisão responde a uma pergunta, decidida antes de olhar |
 | 2. Critérios | Diz o que torna um artigo relevante, o que o exclui, e o que contaria *contra* a sua ideia | Para que os resultados não mudem o que conta; uma revisão que só procura apoio encontra apoio |
 | 3. Artigos conhecidos | Indica ao menos um artigo que a busca precisa encontrar | Prova que a busca alcança a literatura certa |
-| 4. Busca | Combina os termos de busca com o Claude | A busca exata fica salva e roda inteira, então qualquer pessoa pode repeti-la |
+| 4. Busca | Combina os termos de busca com o Claude | A busca exata fica salva e roda em títulos e resumos em todas as fontes, então qualquer pessoa pode repeti-la |
 | 5. Triagem | Espera alguns minutos | Dois triadores de IA leem cada resumo de forma independente |
 | 6. Verificação | Lê o resultado | A ferramenta verifica os triadores: cada citação e os artigos conhecidos |
 | 7. Resultados | Abre a página e a planilha | Todos os registros, discordâncias primeiro, nada resumido |
@@ -99,7 +99,7 @@ revisão.**
 
 ## Limites desta versão
 
-- Só títulos e resumos são lidos, não os textos completos.
+- Só títulos e resumos são pesquisados e lidos, não os textos completos.
 - Os triadores de IA não são validados: as respostas deles são propostas, e a página diz isso.
 - Duas fontes abertas são pesquisadas (OpenAlex e Europe PMC); bases por assinatura, como Scopus
   ou Web of Science, não, e a página diz isso.

@@ -232,10 +232,11 @@ def run_search(folder: Path, query: str, searchers: dict | None = None) -> dict:
     known = _read_json(folder / "3_known_papers.json")
     out_dir = folder / "4_search"
     out_dir.mkdir(exist_ok=True)
-    version = {"at": state.now(), "query": query, "sources": {}}
+    version = {"at": state.now(), "query": query, "sources": {}, "sent": {}}
     found: list[dict] = []
     try:
         for source in cfg["search"]["sources"]:
+            version["sent"][source] = search.sent_query(source, query)
             got = searchers[source](query, cfg["search"]["limit"])
             version["sources"][source] = len(got)
             found.extend(got)
@@ -565,6 +566,9 @@ def _context(folder: Path) -> dict:
         "hits": _read_json(folder / "4_search" / "known_papers_found.json"),
         "query": (folder / "4_search" / "query.txt").read_text(encoding="utf-8").strip(),
         "query_versions": len(queries),
+        # What each source received, as recorded at the time; a review searched before this was
+        # recorded shows nothing rather than a reconstruction.
+        "sent": {search.SOURCES[s]: q for s, q in (queries[-1].get("sent") or {}).items()} if queries else {},
         "sources_searched": [search.SOURCES[s] for s in _read_json(folder / "4_search" / "search_settings.json")["sources"]],
         "sources_not_searched": _not_searched(_read_json(folder / "4_search" / "search_settings.json")["sources"]),
         "counts": cfg_counts,
