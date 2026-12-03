@@ -3,6 +3,7 @@ name = "ai-guided-literature-review"
 version = "0.2.0"
 description = "A fixed, checkable procedure for AI-guided literature reviews"
 requires-python = ">=3.10"
+license = "MIT"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "ai-guided-literature-review"
-INCLUDE = ["SKILL.md", "RULES.md", "README.md", "README.pt-BR.md", "prompts", "scripts"]
+INCLUDE = ["SKILL.md", "RULES.md", "README.md", "README.pt-BR.md", "LICENSE", "prompts", "scripts"]
 
 
 def main() -> None:

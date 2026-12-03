@@ -182,3 +182,8 @@ Se você usar esta ferramenta no seu trabalho, cite assim:
 
 Troque X.Y.Z pela versão da ferramenta que aparece no *Registro da execução* da sua página de
 resultados (`tool_version`), para que os leitores saibam quais regras a sua revisão seguiu.
+
+## Licença
+
+MIT: você pode usar, copiar, alterar e compartilhar esta ferramenta livremente, desde que o aviso de
+licença vá junto. Veja [LICENSE](LICENSE) (em inglês).

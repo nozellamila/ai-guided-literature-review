@@ -179,3 +179,8 @@ If you use this tool in your work, please cite it:
 
 Replace X.Y.Z with the tool version shown in your results page's *Run record* (`tool_version`), so
 readers know which rules your review followed.
+
+## Licence
+
+MIT: you may use, copy, change and share this tool freely, as long as the licence notice stays
+with it. See [LICENSE](LICENSE).
