@@ -484,6 +484,16 @@ def test_quote_check_ignores_typography_not_wording():
     assert quote_ok("", abstract) is None
 
 
+def test_quote_check_checks_every_piece_of_an_elided_quote():
+    from lit_review.quotes import quote_ok
+
+    abstract = "Firing rates decreased as recruitment threshold increased. Torque was stable."
+    assert quote_ok("Firing rates decreased ... Torque was stable", abstract) is True
+    assert quote_ok("no effect ... firing rates decreased as recruitment threshold increased", abstract) is False
+    assert quote_ok("firing rates decreased as recruitment threshold increased ... no effect", abstract) is False
+    assert quote_ok("...", abstract) is False
+
+
 # 13
 def test_must_find_excluded_by_both_fails(tmp_path):
     def misses_anchor(rid, title, abstract, model):

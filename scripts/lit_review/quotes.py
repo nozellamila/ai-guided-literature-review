@@ -61,10 +61,11 @@ def quote_ok(quote: str | None, shown: str | None) -> bool | None:
     if q in shown:
         return True
     hay = norm(shown)
-    fragments = [f for f in _ELLIPSIS.split(norm(q)) if len(f) > 12]
+    # Every piece counts, however short: dropping short ones would let an invented piece pass
+    # beside a real one.
+    fragments = [f for f in _ELLIPSIS.split(norm(q)) if f]
     if not fragments:
-        nq = norm(q)
-        return nq in hay or _dehyphen(nq) in _dehyphen(hay) or _despace(_dehyphen(nq)) in _despace(_dehyphen(hay))
+        return False
     if all(f in hay for f in fragments):
         return True
     hay_d = _dehyphen(hay)

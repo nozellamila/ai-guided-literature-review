@@ -149,6 +149,7 @@ agreement between the screeners is measured only on answers that stand.
 
 Test: `tests/test_rules.py::test_misquote_sets_aside_only_that_answer`
 Test: `tests/test_rules.py::test_quote_check_ignores_typography_not_wording`
+Test: `tests/test_rules.py::test_quote_check_checks_every_piece_of_an_elided_quote`
 
 ### 13. The known papers test the screeners
 
