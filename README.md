@@ -105,9 +105,6 @@ their terms. **Never put patient data or anything confidential into a review.**
 - Two open sources are searched (OpenAlex and Europe PMC); subscription databases such as Scopus
   or Web of Science are not, and the page says so.
 - Free tiers have daily limits; an interrupted screening resumes where it stopped.
-- The screening model must be one whose service is known to enforce the reply format. Today that
-  is Google Gemini; the tool refuses other services.
-- If a screening cannot finish (one batch refused every time), it is started over, both screeners,
-  with a reason (`restart-screen`). The unfinished screening is kept, not deleted. A screening
-  started by an earlier version of the tool is also started over, so both halves follow the same
-  procedure.
+- Screening uses Google Gemini. Other AI services are not supported yet.
+- If screening gets stuck, or was started by an older version of the tool, Claude offers to start
+  it over and asks you for a reason. Nothing is lost: the unfinished screening is kept.
