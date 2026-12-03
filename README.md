@@ -9,8 +9,10 @@ You talk to Claude in a normal chat. Claude explains each step and asks you to d
 your question, what counts as a relevant paper, which papers the search must find. A separate AI
 model then reads the abstracts and proposes which papers fit, twice and independently. The tool
 checks those proposals instead of trusting them, shows you every record on one page, and records
-your final decision for each paper. Nothing can be skipped, and nothing agreed earlier can be
-changed quietly later.
+your final decision for each paper. Nothing can be skipped, and a change to something agreed
+earlier is caught and stops the review. This guards against accidents and honest mistakes, not
+against someone set on cheating: whoever can edit the files can also edit the record that protects
+them.
 
 ## Why not just ask a chatbot for papers?
 

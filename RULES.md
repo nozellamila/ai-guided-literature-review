@@ -17,12 +17,18 @@ before you see what you found.
 
 Test: `tests/test_rules.py::test_steps_run_in_order`
 
-### 2. What was agreed cannot change silently
+### 2. A change to what was agreed is caught
 
 When a step finishes, the tool stores a fingerprint (checksum) of every file it wrote. If a file is
 changed afterwards, for example criteria edited after the search, the review stops and says so.
 To change a finished step on purpose, use `amend`: it asks for a reason, writes it into the review's
 log, and moves the old files aside instead of deleting them.
+
+This catches accidental edits and honest mistakes, by you or by Claude. It does not stop a
+deliberate one: the fingerprints are kept in the review's own folder (`state.json`), so someone who
+edits a file and then `state.json` to match is not stopped. What lets another person check a review
+is that nothing is deleted: every file, the log and the fingerprints stay, and the results page
+carries the run record.
 
 Test: `tests/test_rules.py::test_changed_agreed_file_stops_review`
 Test: `tests/test_rules.py::test_amend_keeps_old_files_and_reason`

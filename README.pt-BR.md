@@ -10,7 +10,9 @@ importa: sua pergunta, o que conta como artigo relevante, quais artigos a busca 
 Depois, um modelo de IA separado lê os resumos e propõe quais artigos se encaixam, duas vezes e de
 forma independente. A ferramenta verifica essas propostas em vez de confiar nelas, mostra todos os
 registros numa página e registra a sua decisão final para cada artigo. Nenhuma etapa pode ser
-pulada, e nada do que foi combinado antes pode ser mudado depois sem ficar registrado.
+pulada, e uma mudança em algo combinado antes é detectada e para a revisão. Isso protege contra
+acidentes e erros honestos, não contra alguém decidido a trapacear: quem pode editar os arquivos
+também pode editar o registro que os protege.
 
 ## Por que não pedir artigos direto a um chatbot?
 
