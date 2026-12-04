@@ -712,3 +712,9 @@ def test_review_records_versions(tmp_path):
     html = (folder / "7_results.html").read_text(encoding="utf-8")
     assert f"rules_version&quot;: &quot;{steps.rules_version()}&quot;" in html
     assert f"tool_version&quot;: &quot;{TOOL_VERSION}&quot;" in html
+
+
+def test_one_version_number():
+    pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8")
+    assert re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1) == TOOL_VERSION
+    assert net.USER_AGENT == f"ai-guided-literature-review/{TOOL_VERSION}"

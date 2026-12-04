@@ -19,8 +19,10 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import TOOL_VERSION
+
 TOOL_ROOT = Path(__file__).resolve().parents[2]
-USER_AGENT = "ai-guided-literature-review/0.1"
+USER_AGENT = f"ai-guided-literature-review/{TOOL_VERSION}"
 KEY_NAME = re.compile(r"[A-Z][A-Z0-9_]*_API_KEY")
 
 

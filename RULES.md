@@ -1,6 +1,6 @@
 # The rules this tool follows
 
-Rules version: 6
+Rules version: 7
 
 An AI can make a literature review faster. It can also make it look rigorous while quietly
 skipping the parts that make it trustworthy. These rules are what keep the second from happening.
@@ -221,4 +221,8 @@ Test: `tests/test_rules.py::test_only_api_key_names_are_read_as_keys`
 The versions are recorded when the review is created and again by every step when it finishes, so
 a step redone after an update shows the rules it actually ran under.
 
+The tool has one version number. The version recorded in a review, the one the tool names when it
+contacts an online service, and the one in the package description are the same.
+
 Test: `tests/test_rules.py::test_review_records_versions`
+Test: `tests/test_rules.py::test_one_version_number`
