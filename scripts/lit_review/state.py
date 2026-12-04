@@ -157,12 +157,18 @@ def close(folder: Path, state: dict, step: str, files: list[str], **detail: obje
     save(folder, state)
 
 
+UNFINISHED_WORK = {"screen": "5_screen"}
+"""Steps that leave work on disk before they finish. An amend of an earlier step sets it aside too,
+because that work was done on what the amend changes."""
+
+
 def amend(folder: Path, state: dict, step: str, reason: str) -> list[str]:
     """Reopen `step` and every later closed step, moving their files aside. Returns reopened steps.
 
     Nothing is deleted: the files go to `superseded/<timestamp>/`, and the log records the reason.
-    Decisions are kept, because they belong to the researcher; they are re-checked against the new
-    candidates when the review reaches the decision step again.
+    An unfinished later step's work (a screen stopped partway) moves aside with them.
+    Decisions are kept, because they belong to the researcher. Each names its paper, so it follows
+    that paper if the records are renumbered, and is not shown if the paper is no longer found.
     """
     if step not in STEPS:
         raise ValueError(f"Unknown step {step!r}. Steps: {', '.join(STEPS)}.")
@@ -171,9 +177,15 @@ def amend(folder: Path, state: dict, step: str, reason: str) -> list[str]:
     if not is_closed(state, step):
         raise GateError(f"Step '{STEP_LABELS[step]}' is not finished, so there is nothing to amend.")
     stamp = now().replace(":", "")
-    reopened = []
+    reopened, set_aside = [], []
     for later in STEPS[STEPS.index(step) :]:
         if not is_closed(state, later):
+            partial = UNFINISHED_WORK.get(later)
+            if later != step and partial and (folder / partial).exists():
+                dst = folder / "superseded" / stamp / partial
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(folder / partial), str(dst))
+                set_aside.append(partial)
             continue
         for rel in state["steps"][later]["files"]:
             src = folder / rel
@@ -183,6 +195,6 @@ def amend(folder: Path, state: dict, step: str, reason: str) -> list[str]:
                 shutil.move(str(src), str(dst))
         state["steps"].pop(later)
         reopened.append(later)
-    log(state, "amended", step=step, reason=reason.strip(), reopened=reopened)
+    log(state, "amended", step=step, reason=reason.strip(), reopened=reopened, set_aside=set_aside)
     save(folder, state)
     return reopened

@@ -636,10 +636,18 @@ def present(folder: Path) -> dict:
 
 
 def current_decisions(folder: Path) -> dict[str, dict]:
-    """rid -> latest decision. The decision log is append-only; later entries win."""
+    """rid -> latest decision. The decision log is append-only; later entries win.
+
+    A decision names its paper, so after an amend renumbers the records it follows that paper to its
+    new id; a decision whose paper is no longer among the records stays in the log but is not
+    current. Decisions recorded before papers were named are taken at their id, as they were.
+    """
+    rid_of = {records.paper_key(r): r["rid"] for r in load_records(folder)}
     out: dict[str, dict] = {}
     for row in _read_jsonl(folder / "8_decisions.jsonl"):
-        out[row["rid"]] = row
+        rid = rid_of.get(row["paper"]) if "paper" in row else row["rid"]
+        if rid:
+            out[rid] = dict(row, rid=rid)
     return out
 
 
@@ -657,14 +665,21 @@ def decide(folder: Path, rid: str, decision: str, reason: str, via: str = "chat"
     """Step 8: record one decision with its reason, then refresh the decided page and sheet."""
     st = state.load(folder)
     _require_check_passed(folder, st)
-    rids = {r["rid"] for r in load_records(folder)}
-    if rid not in rids:
+    by_rid = {r["rid"]: r for r in load_records(folder)}
+    if rid not in by_rid:
         raise StepError(f"There is no record {rid} in this review.")
     if decision not in DECISIONS:
         raise StepError(f"Decision must be one of: {', '.join(DECISIONS)}.")
     if not reason.strip():
         raise StepError("Every decision needs a reason, in the researcher's words.")
-    row = {"rid": rid, "decision": decision, "reason": reason.strip(), "decided_at": state.now(), "via": via}
+    row = {
+        "rid": rid,
+        "paper": records.paper_key(by_rid[rid]),
+        "decision": decision,
+        "reason": reason.strip(),
+        "decided_at": state.now(),
+        "via": via,
+    }
     _append_jsonl(folder / "8_decisions.jsonl", row)
     state.log(st, "decision", rid=rid, decision=decision, via=via)
     state.save(folder, st)
@@ -680,13 +695,28 @@ def import_sheet(folder: Path, sheet_path: Path) -> list[dict]:
     if not rows or rows[0][: len(SHEET_HEADER)] != SHEET_HEADER:
         raise StepError("This file is not this tool's decision sheet (its header row differs).")
     col = {name: i for i, name in enumerate(SHEET_HEADER)}
-    existing = current_decisions(folder)
-    recorded = []
+    title_of = {r["rid"]: records.norm_title(r["title"]) for r in load_records(folder)}
+    filled = []
     for row in rows[1:]:
         row = row + [""] * (len(SHEET_HEADER) - len(row))
         rid, decision, reason = row[col["ID"]].strip(), row[col["DECISION"]].strip().lower(), row[col["REASON"]].strip()
         if not decision:
             continue
+        if rid not in title_of:
+            raise StepError(f"The sheet has a row {rid!r} that is not a record of this review. Nothing from it was recorded.")
+        if decision not in DECISIONS or not reason:
+            raise StepError(
+                f"Row {rid}: a decision must be one of {', '.join(DECISIONS)}, with a reason. Nothing from the sheet was recorded."
+            )
+        if title_of[rid] != records.norm_title(row[col["Title"]]):
+            raise StepError(
+                f"This sheet was made before the records changed: {rid} is now a different paper. "
+                "Nothing from it was recorded. Fill in the current decision sheet instead."
+            )
+        filled.append((rid, decision, reason))
+    existing = current_decisions(folder)
+    recorded = []
+    for rid, decision, reason in filled:
         prev = existing.get(rid)
         if prev and prev["decision"] == decision and prev["reason"] == reason:
             continue

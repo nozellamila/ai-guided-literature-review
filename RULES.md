@@ -142,11 +142,16 @@ A screener the researcher never chose, still set to a former default model that 
 offered, follows the tool's current default when a screen starts. It is recorded as the tool's
 default, naming the model it replaced. A screener the researcher chose is never changed.
 
+A screen stopped partway was judged on the criteria and records of that moment. If an earlier step
+is redone with `amend`, the unfinished screen moves to `superseded/` with it, and the log names it,
+so its answers never count for criteria or records they were not given on.
+
 Test: `tests/test_rules.py::test_screen_does_not_resume_under_another_procedure`
 Test: `tests/test_rules.py::test_restart_screen_keeps_old_answers_and_reason`
 Test: `tests/test_rules.py::test_settings_an_older_review_lacks_are_filled_as_tool_defaults`
 Test: `tests/test_rules.py::test_screen_with_incomplete_recorded_settings_is_refused`
 Test: `tests/test_rules.py::test_unchosen_screener_follows_current_default`
+Test: `tests/test_rules.py::test_amend_sets_aside_unfinished_screen`
 
 ### 12. Every inclusion quotes the abstract, and the quote is checked
 
@@ -195,9 +200,17 @@ The screeners only propose. A decision needs the researcher's reason, is recorde
 how it was entered, and cannot be made while the check has failed. A blank cell in a returned
 decision sheet never erases an earlier decision.
 
+A decision belongs to a paper, not to its record number. Each one names its paper (by DOI, or by
+title when there is none), so if redoing an earlier step renumbers the records, the decision moves
+with its paper; a decision whose paper is no longer among the records stays in the log but is not
+shown as current. A returned sheet is checked whole before anything is recorded: a sheet made
+before the records changed, a row that is not a record, or a decision without a reason is refused,
+and nothing from that sheet is recorded.
+
 Test: `tests/test_rules.py::test_decision_needs_reason`
 Test: `tests/test_rules.py::test_no_decision_after_failed_check`
 Test: `tests/test_rules.py::test_blank_sheet_cell_keeps_decision`
+Test: `tests/test_rules.py::test_decision_follows_its_paper_not_its_number`
 
 ### 17. An empty result is never presented as a finding
 

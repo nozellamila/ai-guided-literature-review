@@ -14,6 +14,7 @@ import pytest
 from helpers import (
     ANCHOR,
     NEGATIVE,
+    OPENALEX_RECORDS,
     caller_from,
     honest_caller,
     local_model_service,
@@ -472,6 +473,26 @@ def test_screen_with_incomplete_recorded_settings_is_refused(tmp_path):
     assert state.is_closed(state.load(folder), "screen")
 
 
+def test_amend_sets_aside_unfinished_screen(tmp_path):
+    honest, calls = honest_caller(), []
+
+    def stops_after_one_batch(screener, prompt, reply_format, max_reply_tokens):
+        calls.append(screener["model"])
+        if len(calls) > 1:
+            raise net.HttpError(429, "daily limit reached")
+        return honest(screener, prompt, reply_format, max_reply_tokens)
+
+    folder = review_until(tmp_path / "r11c", "search")
+    with pytest.raises(Exception, match="daily limit"):
+        steps.run_screen(folder, caller=stops_after_one_batch)
+    assert list((folder / "5_screen").glob("screen_*.jsonl"))  # half a screen is on disk
+    state.amend(folder, state.load(folder), "criteria", "Narrowed the criteria")
+    assert not (folder / "5_screen").exists()  # its answers were given under the old criteria
+    assert list((folder / "superseded").rglob("5_screen/screen_*.jsonl"))  # moved, not deleted
+    assert state.load(folder)["log"][-1]["set_aside"] == ["5_screen"]
+    steps.set_screener(folder, "A", "another-model")  # no longer blocked by the old screen
+
+
 # 12
 def test_misquote_sets_aside_only_that_answer(tmp_path):
     # Screener B includes the "older adults" record with words that are not in its abstract.
@@ -646,6 +667,37 @@ def test_blank_sheet_cell_keeps_decision(tmp_path):
     xlsx.write(tmp_path / "returned.xlsx", header, body)
     steps.import_sheet(folder, tmp_path / "returned.xlsx")
     assert steps.current_decisions(folder)[first]["decision"] == "adopt"
+
+
+def test_decision_follows_its_paper_not_its_number(tmp_path):
+    folder = review_until(tmp_path / "r15d", "present")
+    older = next(r for r in steps.load_records(folder) if r["doi"] == "10.1000/older")
+    old_sheet = tmp_path / "old_sheet.xlsx"
+    old_sheet.write_bytes((folder / "7_decision_sheet.xlsx").read_bytes())
+    steps.decide(folder, older["rid"], "adopt", "Older adults, ramp contractions")
+
+    state.amend(folder, state.load(folder), "search", "One more record")
+    first = dict(OPENALEX_RECORDS[2], source_id="W0", doi="10.1000/aaa", title="A motor unit study that sorts first")
+    steps.run_search(folder, "motor unit AND recruitment threshold", searchers=searchers(openalex=[first, *OPENALEX_RECORDS]))
+    steps.run_screen(folder, caller=honest_caller())
+    steps.run_check(folder)
+    steps.present(folder)
+
+    now = {r["doi"]: r["rid"] for r in steps.load_records(folder)}
+    assert now["10.1000/older"] != older["rid"]  # the records were renumbered
+    decisions = steps.current_decisions(folder)
+    assert decisions[now["10.1000/older"]]["reason"] == "Older adults, ramp contractions"
+    assert older["rid"] not in decisions  # the paper that took the old number is not decided
+
+    rows = xlsx.read(old_sheet)
+    header, body = rows[0], rows[1:]
+    row = next(r for r in body if r[0] == older["rid"])
+    row += [""] * (len(header) - len(row))
+    row[header.index("DECISION")], row[header.index("REASON")] = "discard", "from the old sheet"
+    xlsx.write(tmp_path / "returned.xlsx", header, body)
+    with pytest.raises(steps.StepError, match="made before"):
+        steps.import_sheet(folder, tmp_path / "returned.xlsx")
+    assert steps.current_decisions(folder) == decisions  # nothing was recorded from it
 
 
 # 17

@@ -116,6 +116,12 @@ def merge(records: list[dict]) -> tuple[list[dict], list[dict]]:
     return merged, folds
 
 
+def paper_key(record: dict) -> str:
+    """Which paper a record is, across renumbering: its DOI, or its title key when it has none."""
+    doi = (record.get("doi") or "").strip().lower()
+    return f"doi:{doi}" if doi else f"title:{norm_title(record.get('title'))}"
+
+
 def assign_ids(records: list[dict]) -> list[dict]:
     """Give each record a stable id `R0001...`, ordered by title key then DOI."""
     ordered = sorted(records, key=lambda r: (norm_title(r.get("title")), r.get("doi") or ""))
