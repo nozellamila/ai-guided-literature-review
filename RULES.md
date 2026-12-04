@@ -1,6 +1,6 @@
 # The rules this tool follows
 
-Rules version: 7
+Rules version: 8
 
 An AI can make a literature review faster. It can also make it look rigorous while quietly
 skipping the parts that make it trustworthy. These rules are what keep the second from happening.
