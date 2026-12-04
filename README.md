@@ -51,7 +51,10 @@ for the review.)*
 
 ## What you need
 
-- A Claude account. Tested on a paid plan; the free plan has not been tested yet.
+- A Claude account and the Claude desktop app (the step that gives the tool your keys has only been
+  tested there). Tested on a paid plan; the free plan has not been tested yet.
+- One chat for the whole review: you start it in a new chat and continue in that same chat until
+  the end.
 - A free Google Gemini API key (for the screening model).
 - A free OpenAlex API key (for the search). Recommended, not required: without it the search still
   works, on a free daily allowance shared with everyone using the same network.
@@ -63,36 +66,50 @@ chat ever seeing it.
 
 ## Setup in the Claude app (no programming needed)
 
-1. **Get a Gemini key.** Go to <https://aistudio.google.com/apikey>, sign in with a Google
-   account, click *Create API key*, and copy it somewhere private.
-2. **Get an OpenAlex key.** Create a free account at <https://openalex.org>, then open your
-   account's API settings and copy the key.
+The menu names below are the ones in the Claude desktop app with its menus in English.
+
+1. **Get a Gemini key.** Google's guide [Getting started](https://aistudio.google.com/docs/get-started)
+   explains it. In short: sign in at <https://aistudio.google.com/api-keys> with a Google account.
+   New users often find a key already there, ready to copy; otherwise click *Create API key* and
+   follow the dialog. Keep the key somewhere private. If Google asks you to verify something before
+   the key works on the free allowance, its guide explains how.
+2. **Get an OpenAlex key** (optional, see above). Create a free account at <https://openalex.org>.
+   Click your name in the top right corner, then *Settings*, then *API key*, and copy the key.
 3. **Download the tool.** Get the file `ai-guided-literature-review.zip` from this project's
    [Releases page](https://github.com/nozellamila/ai-guided-literature-review/releases) (or from the person who shared it with you). Do not unzip it.
-4. **Turn on files.** In Claude, open *Settings > Capabilities* and turn on
-   *Create and edit files*.
-5. **Allow the three websites the tool uses.** On the same page, in the network settings, allow:
+4. **Turn on files.** Click your name at the bottom left, then *Settings*, then *Capabilities*,
+   and turn on *Create and edit files*.
+5. **Allow the three websites the tool uses.** On the same *Capabilities* page, under *Allowed
+   websites*, click *Manage*, then *Add website*, once for each of these, typed exactly as shown:
    `api.openalex.org`, `www.ebi.ac.uk`, `generativelanguage.googleapis.com`.
-6. **Give the tool your keys, safely.** In the desktop app, open the settings of the *Default*
-   environment and go to *Network secrets*. Add two secrets, both of type **Bearer**:
-   - host `generativelanguage.googleapis.com`, value: your Gemini key;
-   - host `api.openalex.org`, value: your OpenAlex key (skip this one if you have no OpenAlex key).
+6. **Give the tool your keys, safely.** The keys go into an *environment*: the settings of the
+   place where Claude runs the tool, including the secrets it may use. Open a chat. In its bottom
+   left corner is the environment picker: click its arrow, then the gear next to *Default*. Open
+   *Network secrets* and click *+ Add secret*. Add one secret for each key:
+   - *Secret type*: **Bearer** (the usual way a website receives a key);
+   - *Allowed websites* (same name as the setting in step 5, but here it says which website
+     receives this key): `generativelanguage.googleapis.com` for the Gemini key, or
+     `api.openalex.org` for the OpenAlex key (skip that one if you have no OpenAlex key);
+   - *Value*: the key itself.
 
-   The preview should read `Authorization: Bearer ***`. The app then adds the key to the tool's
-   requests on the way out; neither the chat nor the tool ever sees it.
-   Do **not** use the *Environment variables* section for keys: anyone using the environment can
-   see those values.
-7. **Install the tool.** Open *Customize > Skills*, click **+**, then *Create skill*, then
-   *Upload a skill*, and choose the zip file. Check that it is switched on.
-8. **Start.** Open a new chat. In the desktop app, choose the **Default** environment (not
-   *Auto*). Type: *"I want to start a literature review."*
+   Leave *Header name* and *Prefix* as they are. The preview should read
+   `Authorization: Bearer ***`. Click *Add*. The app then adds the key to the tool's requests on the way out;
+   neither the chat nor the tool ever sees it. Do **not** use the *Environment variables* section
+   for keys: anyone using the environment can see those values.
+7. **Install the tool.** In the sidebar, click *Plugins*, then *Add*, then *Upload plugin*. Choose
+   the zip file and click *Upload*. A success message confirms it.
+8. **Start.** Open a new chat and look at the environment picker in its bottom left corner. A new chat
+   may start on another environment, so switch it to **Default**. Type: *"I want to start a
+   literature review."* You know the tool has started when Claude asks you to agree a short name
+   for the review (for example `sleep-and-memory`) and the language of the results page.
 
 **One review lives in one chat.** Each new chat starts empty, so to continue a review another day,
-reopen the same chat. At the end of each step, download the review folder as your own copy.
+reopen the same chat. At the end of each step, Claude offers the review folder for download: keep
+it as your own copy.
 
-What has been tested: the steps above on the Claude desktop app, *Default* environment, paid plan,
-November 2026; on the web app, the allowed websites. Not yet tested: network secrets on the web app,
-and the free plan.
+What has been tested: the steps above on the Claude desktop app (menus in English), *Default*
+environment, paid plan, December 2026; on the web app, the allowed websites. Not yet tested:
+network secrets on the web app, and the free plan.
 
 ## Setup in Claude Code (for people comfortable with a terminal)
 
@@ -137,13 +154,13 @@ reason stay on record.
 
 ### Is my setup working?
 
-The first request to OpenAlex happens at step 3, when the tool looks up your known papers. If the
+The first request to OpenAlex happens at review step 3, when the tool looks up your known papers. If the
 OpenAlex key is wrong, Claude says STOPPED there, with a message from OpenAlex about the key. The
-first request to Gemini happens at step 5, screening. If the Gemini key is missing or wrong, Claude
+first request to Gemini happens at review step 5, screening. If the Gemini key is missing or wrong, Claude
 says STOPPED there, with a message from Google about the key or the "Authorization header" (the
 part of the request that carries the key).
 
-Either way, go back to setup step 6 and check that secret: the host is spelled exactly as shown,
+Either way, go back to setup step 6 and check that secret: the website is spelled exactly as shown,
 the type is **Bearer**, and the whole key was copied. Then ask Claude to run the step again.
 
 ## Your data
