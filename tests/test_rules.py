@@ -8,6 +8,7 @@ import json
 import os
 import re
 import urllib.parse
+import urllib.request
 from pathlib import Path
 
 import pytest
@@ -752,6 +753,15 @@ def test_only_api_key_names_are_read_as_keys(tmp_path):
     assert (folder / "settings.json").read_bytes() == before  # a refused name changes nothing
     steps.set_screener(folder, "A", "some-model", key_name="GEMINI_API_KEY")
     assert steps.settings(folder)["screeners"]["A"]["key_name"] == "GEMINI_API_KEY"
+
+
+def test_key_never_follows_a_redirect_to_another_host():
+    handler = net._SameHostRedirects()
+    req = urllib.request.Request("https://api.openalex.org/works", headers={"Authorization": "Bearer secret"})
+    with pytest.raises(net.HttpError, match="another address"):
+        handler.redirect_request(req, None, 302, "Found", {}, "https://elsewhere.example/works")
+    same = handler.redirect_request(req, None, 302, "Found", {}, "https://api.openalex.org/works?page=2")
+    assert same.full_url.startswith("https://api.openalex.org/")
 
 
 # 19

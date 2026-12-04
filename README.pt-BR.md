@@ -44,7 +44,8 @@ garantida, estão em [RULES.md](RULES.md) (em inglês).
 
 ![Um exemplo de página de resultados](docs/results-page.png)
 
-*Um exemplo de página de resultados, feito com artigos inventados. As respostas dos dois triadores
+*Parte de um exemplo de página de resultados, feito com artigos inventados: a página completa também
+lista as ressalvas e como a revisão foi feita, acima dos registros. As respostas dos dois triadores
 de IA ficam lado a lado; cada inclusão mostra as palavras citadas e se elas foram encontradas no
 resumo. As discordâncias vêm primeiro. A última coluna é a sua decisão. (A página aparece no idioma
 escolhido para a revisão.)*
@@ -108,8 +109,8 @@ português eles podem aparecer traduzidos (não verificado).
    revisão (por exemplo `sono-e-memoria`) e o idioma da página de resultados.
 
 **Uma revisão vive num único chat.** Cada chat novo começa vazio; para continuar uma revisão em
-outro dia, reabra o mesmo chat. Ao fim de cada etapa, o Claude oferece a pasta da revisão para
-baixar: guarde-a como sua cópia.
+outro dia, reabra o mesmo chat. Na etapa de resultados (etapa 7), o Claude oferece a pasta da
+revisão para baixar: guarde-a como sua cópia.
 
 O que já foi testado: as etapas acima no app de desktop do Claude (menus em inglês), ambiente
 *Default*, plano pago, dezembro de 2026; no app web, a liberação dos sites. Ainda não testado: os
@@ -125,7 +126,9 @@ cp .env.example .env      # depois coloque suas duas chaves no .env; ele nunca v
 
 Deixe a pasta disponível para o Claude Code como skill (por exemplo, copiando ou ligando em
 `~/.claude/skills/`), ou rode as etapas você mesmo: `python scripts/review.py --help`.
-Python 3.10 ou mais novo, só a biblioteca padrão: nada para instalar.
+Python 3.10 ou mais novo, só a biblioteca padrão: nada para instalar. As revisões ficam numa pasta
+`reviews/` dentro da pasta da ferramenta: copie-as para outro lugar antes de trocar a ferramenta
+por uma versão nova.
 
 ## Quanto custa
 
@@ -171,8 +174,9 @@ rodar a etapa de novo.
 
 ## Seus dados
 
-Só registros bibliográficos (títulos e resumos de bases públicas) são enviados ao modelo de
-triagem. Na cota gratuita do Google, o que você envia pode ser usado pelo Google para melhorar seus
+O modelo de triagem (Google Gemini) recebe a pergunta e os critérios da sua revisão, e os títulos
+e resumos dos registros encontrados. As fontes de busca (OpenAlex e Europe PMC) recebem a sua
+busca e os DOIs dos seus artigos conhecidos. Na cota gratuita do Google, o que você envia pode ser usado pelo Google para melhorar seus
 produtos; confira os termos deles. **Nunca coloque dados de pacientes ou nada confidencial numa
 revisão.**
 
@@ -180,8 +184,9 @@ revisão.**
 
 - Só títulos e resumos são pesquisados e lidos, não os textos completos.
 - Os triadores de IA não são validados: as respostas deles são propostas, e a página diz isso.
-- Os triadores leem textos escritos por outras pessoas. O resumo de um artigo pode tentar
-  influenciá-los, e esse é mais um motivo para a decisão final ser sua.
+- Os triadores leem textos escritos por outras pessoas, e o Claude também, quando mostra os
+  resultados. O resumo de um artigo pode tentar influenciá-los, e esse é mais um motivo para a
+  decisão final ser sua.
 - Duas fontes abertas são pesquisadas (OpenAlex e Europe PMC); bases por assinatura, como Scopus
   ou Web of Science, não, e a página diz isso.
 - As cotas gratuitas têm limites diários; uma triagem interrompida continua de onde parou.

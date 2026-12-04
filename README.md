@@ -44,7 +44,8 @@ The rules it follows, and how each is enforced, are in [RULES.md](RULES.md).
 
 ![An example results page](docs/results-page.png)
 
-*An example results page, made with invented papers. The answers of the two AI screeners sit side
+*Part of an example results page, made with invented papers: the full page also lists its caveats
+and how the review was run, above the records. The answers of the two AI screeners sit side
 by side; each inclusion shows the words it quoted and whether they were found in the abstract.
 Disagreements come first. The last column is your decision. (The page is in the language chosen
 for the review.)*
@@ -104,8 +105,8 @@ The menu names below are the ones in the Claude desktop app with its menus in En
    for the review (for example `sleep-and-memory`) and the language of the results page.
 
 **One review lives in one chat.** Each new chat starts empty, so to continue a review another day,
-reopen the same chat. At the end of each step, Claude offers the review folder for download: keep
-it as your own copy.
+reopen the same chat. At the results step (step 7), Claude offers the review folder for download:
+keep it as your own copy.
 
 What has been tested: the steps above on the Claude desktop app (menus in English), *Default*
 environment, paid plan, December 2026; on the web app, the allowed websites. Not yet tested:
@@ -121,7 +122,9 @@ cp .env.example .env      # then put your two keys in .env; it is never committe
 
 Make the folder available to Claude Code as a skill (for example, copy or link it into
 `~/.claude/skills/`), or run the steps yourself: `python scripts/review.py --help`.
-Python 3.10 or newer, standard library only: nothing to install.
+Python 3.10 or newer, standard library only: nothing to install. Reviews are saved in a `reviews/`
+folder inside the tool's folder: copy them somewhere else before replacing the tool with a new
+version.
 
 ## What it costs
 
@@ -165,16 +168,17 @@ the type is **Bearer**, and the whole key was copied. Then ask Claude to run the
 
 ## Your data
 
-Only bibliographic records (titles and abstracts from public databases) are sent to the screening
-model. On Google's free tier, what you send may be used by Google to improve its products; check
-their terms. **Never put patient data or anything confidential into a review.**
+The screening model (Google Gemini) receives your review question and criteria, and the titles and
+abstracts of the records found. The search sources (OpenAlex and Europe PMC) receive your search
+query and the DOIs of your known papers. On Google's free tier, what you send may be used by Google
+to improve its products; check their terms. **Never put patient data or anything confidential into a review.**
 
 ## Limits of this version
 
 - Only titles and abstracts are searched and read, not full texts.
 - The AI screeners are not validated: their answers are proposals, and the page says so.
-- The screeners read text written by others. A paper's abstract could try to sway them, which is
-  one more reason the final decision is yours.
+- The screeners read text written by others, and so does Claude when it shows you the results. A
+  paper's abstract could try to sway them, which is one more reason the final decision is yours.
 - Two open sources are searched (OpenAlex and Europe PMC); subscription databases such as Scopus
   or Web of Science are not, and the page says so.
 - Free tiers have daily limits; an interrupted screening resumes where it stopped.

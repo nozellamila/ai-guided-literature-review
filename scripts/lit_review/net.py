@@ -16,6 +16,7 @@ import os
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -32,6 +33,18 @@ class HttpError(Exception):
     def __init__(self, status: int | None, message: str):
         super().__init__(message)
         self.status = status
+
+
+class _SameHostRedirects(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only within the same host, so a key in the request never reaches another."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl).hostname != urllib.parse.urlsplit(req.full_url).hostname:
+            raise HttpError(code, f"The service sent the request on to another address ({newurl}); not followed.")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+_OPENER = urllib.request.build_opener(_SameHostRedirects)
 
 
 def require_key_name(name: str) -> None:
@@ -72,7 +85,7 @@ def request_json(
     wait_on_429: float = 30.0,
     retries_on_server_error: int = 3,
     wait_on_server_error: float = 10.0,
-    urlopen=urllib.request.urlopen,
+    urlopen=_OPENER.open,
 ) -> tuple[dict, dict]:
     """GET (or POST when `body` is given) and parse JSON. Returns (data, response headers).
 

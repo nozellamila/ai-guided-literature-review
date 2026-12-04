@@ -224,10 +224,12 @@ Test: `tests/test_rules.py::test_nothing_found_reported_only_when_checked`
 
 API keys are read from the environment or a private file, or added by the app on the way out. They
 are never printed, and never written into any file of a review. Only a name ending in `_API_KEY`
-is read as a key, so no other setting on the computer can be sent as one.
+is read as a key, so no other setting on the computer can be sent as one. A request is never
+followed to another website, so a key goes only to the service it was meant for.
 
 Test: `tests/test_rules.py::test_no_key_written_to_review`
 Test: `tests/test_rules.py::test_only_api_key_names_are_read_as_keys`
+Test: `tests/test_rules.py::test_key_never_follows_a_redirect_to_another_host`
 
 ### 19. Every review records which version of the tool and of these rules it ran under
 
